@@ -204,6 +204,8 @@ test('opening an idea on the desktop carries the mode, words, look and music to 
   await page.goto(origin + board('Paper'));
   await page.waitForFunction(() => window.ready);
   await idea(page).fill('Why do cats purr?');
+  // Both switches live on the export step. They keep their position while the words are changed.
+  for (const id of ['#captions', '#endline']) await page.locator(id).evaluate((box) => box.click());
   for (const [web, desktop, voice] of [
     ['My computer', 'Only this computer', ''],
     ['Both', 'With online tools', 'builtin/am_fenrir'],
@@ -232,6 +234,8 @@ test('opening an idea on the desktop carries the mode, words, look and music to 
     await expect(idea(app)).toHaveValue('Why do cats purr?');
     await expect(app.locator('#music')).toHaveValue('none');
     await expect(app.locator('#voice')).toHaveValue(voice);
+    await expect(app.locator('#captions')).not.toBeChecked();
+    await expect(app.locator('#endline')).not.toBeChecked();
     await app.reload();
     await app.waitForFunction(() => window.ready);
     await expect(app.getByRole('radio', { name: desktop })).toBeChecked();

@@ -73,6 +73,13 @@ test('hiding captions keeps the style field readable by older editors', async ()
   assert.deepEqual(await fromLink(link), off);
 });
 
+test('a link keeps the closing line off, and older links leave it on', async () => {
+  const link = await toLink({ ...REEL, endLine: false });
+  assert.deepEqual(await fromLink(link), { ...REEL, endLine: false });
+  assert.equal(await toLink({ ...REEL, endLine: true }), await toLink(REEL));
+  assert.equal(await fromLink(await pack({ v: 1, t: 'Hi.', l: 'toy', s: [], e: 'no' })), null);
+});
+
 test('a link with the wrong shape gives nothing', async () => {
   const good = { v: 1, t: 'Hello there.', l: 'toy', s: [] };
   assert.ok(await fromLink(await pack(good)));

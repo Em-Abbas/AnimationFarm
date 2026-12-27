@@ -6,13 +6,13 @@ const recording = 'tests/audio/spoken.wav';
 const line = 'The cat sleeps all day long.';
 const script = line + ' The dog runs home. A small bird sings a very long song.';
 
-async function open(page, words = script) {
+async function open(page, words = script, look = 'Toy') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(board());
+  await page.goto(board(look));
   await page.waitForFunction(() => window.ready);
   await useVoice(page, '');
   await page.locator('#script').fill(words);
-  await choose(page, 'Stickman');
+  if (look !== 'Stickman') await choose(page, 'Stickman');
 }
 
 async function showExport(page) {
@@ -84,8 +84,9 @@ test('no voice offers captions without a silent WAV', async ({ page }) => {
   await expect(page.locator('#subtitles')).toBeEnabled();
 });
 
-test('every browser: the storyboard opens offline and leaves the paused preview alone', async ({ page, context }) => {
-  await open(page);
+test('every browser: the storyboard opens offline and leaves the paused preview alone', async ({ page }) => {
+  page.setDefaultTimeout(30_000);
+  await open(page, script, 'Stickman');
   await showExport(page);
   await page.locator('#seek').press('PageUp');
   await expect(page.locator('#playback')).toHaveAccessibleName('Play preview');
@@ -101,16 +102,18 @@ test('every browser: the storyboard opens offline and leaves the paused preview 
   expect(file.suggestedFilename()).toBe('animationfarm-the-cat-sleeps-all-storyboard.html');
   expect(await preview()).toBe(before);
   expect(await page.locator('#seek').inputValue()).toBe(time);
-  const sheet = await context.newPage();
-  await sheet.route('**/*', (route) => route.abort());
-  await sheet.setContent(fs.readFileSync(await file.path(), 'utf8'), { waitUntil: 'domcontentloaded' });
-  await sheet.emulateMedia({ media: 'print' });
-  await expect(sheet.locator('article p')).toHaveText([
+  // Read the exact Blob Firefox was asked to save before leaving the editor that owns its URL.
+  const html = await page.evaluate(async (url) => (await fetch(url)).text(), file.url());
+  await page.route('**/*', (route) => route.abort());
+  await page.goto('about:blank');
+  await page.emulateMedia({ media: 'print' });
+  await page.setContent(html, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('article p')).toHaveText([
     line,
     'The dog runs home.',
     'A small bird sings a very long song.',
   ]);
-  const pictures = await sheet.locator('img').evaluateAll(async (imgs) => {
+  const pictures = await page.locator('img').evaluateAll(async (imgs) => {
     await Promise.all(imgs.map((img) => img.decode()));
     return imgs.map((img) => [img.naturalWidth, img.naturalHeight]);
   });
@@ -119,8 +122,7 @@ test('every browser: the storyboard opens offline and leaves the paused preview 
     [360, 640],
     [360, 640],
   ]);
-  expect(await sheet.locator('img').evaluateAll((imgs) => new Set(imgs.map((img) => img.src)).size)).toBe(3);
-  await sheet.close();
+  expect(await page.locator('img').evaluateAll((imgs) => new Set(imgs.map((img) => img.src)).size)).toBe(3);
 });
 
 test('caption timing waits for the voice and both files become available together', async ({ page }) => {

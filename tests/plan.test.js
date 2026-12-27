@@ -39,6 +39,23 @@ test('a sad last line does not celebrate', () => {
   assert.equal(last('It was hard. Now you know.').pose, 'celebrate');
 });
 
+test('a date, a rank and the numbers of a list do not get scenes of their own', () => {
+  const script =
+    'The Titanic sank on Apr. 15, 1912. Capt. Smith went down with it.\n1. Check the lifeboats.\n2. Watch for ice.';
+  const { scenes } = planScenes({ script, vocabulary });
+  assert.deepEqual(
+    scenes.map((scene) => scene.line),
+    [
+      'The Titanic sank on Apr. 15, 1912.',
+      'Capt. Smith went down with it.',
+      '1. Check the lifeboats.',
+      '2. Watch for ice.',
+    ],
+  );
+  const { duration } = timeLines({ lines: scenes.map((scene) => scene.line) });
+  assert.ok(duration < 12, `${duration} seconds`);
+});
+
 test('odd input still gives a storyboard', () => {
   const cases = { '': 1, '...': 1, hi: 1, 'It costs 3.5 dollars. That is cheap.': 2, 'چائے کیوں؟ یہ اچھی ہے۔': 1 };
   for (const [text, atLeast] of Object.entries(cases)) assert.ok(plan(text).scenes.length >= atLeast, text);

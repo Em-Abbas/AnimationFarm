@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import { writeCatalog } from './factory/conductor.js';
 import { createHelper } from './local/server.mjs';
 import { copyVoice } from './scripts/copy-voice.mjs';
+import { withEngineHosts } from './scripts/engine-hosts.mjs';
 
 const at = (p) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -50,7 +51,7 @@ function editions() {
         const page = withParts(html).replace(/<!-- (local|pages) -->([\s\S]*?)<!-- end -->/g, (_, edition, content) =>
           (edition === 'pages') === pages ? content : '',
         );
-        const allowed = filename.endsWith('editor.html') ? withVoice(page) : page; // only the editor speaks
+        const allowed = filename.endsWith('editor.html') ? withEngineHosts(withVoice(page)) : page; // only the editor speaks and calls services
         return github ? withLinks(allowed) : allowed;
       },
     },

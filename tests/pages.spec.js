@@ -1,6 +1,7 @@
 // Check the files that would go on GitHub Pages. The rest of the suite tests the full local app.
 import { expect } from '@playwright/test';
 import { board, choose, copies, idea, test, useVoice } from './directory.js';
+import { engineHosts } from '../scripts/engine-hosts.mjs';
 
 let server;
 const origin = 'http://127.0.0.1:41739';
@@ -60,9 +61,7 @@ test('the public site makes, saves and remixes reels without an account or a voi
   const button = (name) => page.getByRole('button', { name, exact: true });
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   const rules = policy.split(';').map((line) => line.trim());
-  expect(rules).toContain(
-    "connect-src 'self' blob: data: https://huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://api.imagine.art https://asset.imagine.art https://openrouter.ai https://api.deepseek.com",
-  );
+  expect(rules).toContain(["connect-src 'self' blob: data:", ...engineHosts()].join(' '));
   expect(rules).toContain(
     "script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2",
   );

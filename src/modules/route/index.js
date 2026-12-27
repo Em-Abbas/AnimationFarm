@@ -17,9 +17,24 @@ const SIGN_IN = ['none', 'oauth', 'key']; // the least work for the person comes
 export const engine = (id) => ENGINES.find((one) => one.id === id);
 
 const LONGEST_IDEA = 40; // words
+// A dot after these words rarely ends a sentence, as in "Why Dr. Seuss wrote books" or "the U.S. dollar".
+// plan/lines.js knows the same words, but a module can't import another one.
+const NEVER_LAST = new Set('mr mrs ms dr prof st mt gen sen rep vs fig approx e.g i.e'.split(' '));
+const RARELY_LAST = new Set('etc a.m p.m u.s u.k u.n inc ltd co jr sr'.split(' ')); // only before a capital letter
+const isCapital = (c) => /\p{Lu}/u.test(c);
+function endsHere(word, after) {
+  if (NEVER_LAST.has(word.toLowerCase())) return false;
+  if (RARELY_LAST.has(word.toLowerCase())) return isCapital(after);
+  return !(isCapital(word) && word.length === 1 && word !== 'I' && isCapital(after)); // "J. K. Rowling"
+}
+
 export function isIdea({ words }) {
   const text = words.trim();
-  const sentences = text.split(/[.!?…۔؟।。！？]+(?:\s+|$)|\n+/).filter(Boolean);
+  // The words that matter are short. Looking further back would make a very long word slow.
+  const dots = text.replace(/([^\s("'“‘]{1,20})\.(?=\s+(\S))/gu, (all, word, after) =>
+    endsHere(word, after) ? all : word,
+  );
+  const sentences = dots.split(/[.!?…۔؟।。！？]+(?:\s+|$)|\n+/).filter(Boolean);
   return sentences.length === 1 && !/[.!…۔।。！]["”’)]*$/.test(text) && text.split(/\s+/).length <= LONGEST_IDEA;
 }
 

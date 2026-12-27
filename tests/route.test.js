@@ -38,6 +38,26 @@ test('an idea is one sentence that nobody finished, and everything else is a scr
   assert.ok(!isIdea({ words: 'word '.repeat(41) }));
 });
 
+test('a dot after Dr. or U.S. does not make a topic into a script', () => {
+  for (const words of [
+    'How the U.S. dollar works',
+    'Why Dr. Seuss wrote Green Eggs and Ham',
+    'Batman vs. Superman',
+    'Why Mr. Rogers mattered',
+    'How J. K. Rowling wrote Harry Potter',
+    'Life in the U.K. after the war?',
+  ])
+    assert.ok(isIdea({ words }), words);
+  for (const words of [
+    'Cats purr. It heals bones.',
+    'Dr. Seuss wrote books. Kids loved them.',
+    'It is 5 p.m. Time to go',
+    'How the U.S. dollar works.',
+    'Batman vs. Superman.',
+  ])
+    assert.ok(!isIdea({ words }), words);
+});
+
 test('a drawn style reads a script aloud, and an idea is written first', () => {
   assert.deepEqual(plan(drawn, 'The dog ran home.'), ['speak: kokoro, draw, sound, save', null]);
   assert.deepEqual(plan(drawn, 'why cats purr'), ['write: openrouter, speak: kokoro, draw, sound, save', null]);

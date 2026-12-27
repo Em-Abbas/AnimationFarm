@@ -292,6 +292,7 @@ export function startResult({ box, voice, video, music, captions, writer }) {
       if (!shared) return false;
       music.restore(shared.mood);
       captions.restore(shared.captions);
+      $('#endline').checked = shared.endLine;
       begin();
       box.setScript(shared.script);
       ({ board, look } = shared);

@@ -144,7 +144,7 @@ export function readDraft(value) {
 // Only the pictures that the person changed go into the link. The rest follows from the words.
 // A picture of their own stays on their device. The link has the picture that the words give instead.
 // With start, the link opens the editor instead of playing the reel.
-export function makeLink({ script, look, board, mood, captions, start }) {
+export function makeLink({ script, look, board, mood, captions, endLine, start }) {
   const own = makeBoard(script).board;
   if (mood === 'own') mood = 'auto'; // their own track stays on their device
   const swaps = board.scenes.flatMap((scene, i) => {
@@ -157,23 +157,25 @@ export function makeLink({ script, look, board, mood, captions, start }) {
     return changes;
   });
   if (captions !== false) captions = captionChanges(captions);
-  return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, start });
+  return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, endLine, start });
 }
 const LONGEST_IN_LINK = 12_000; // letters. A reel uses 4,000 at most
 
-// '#r=...' => { script, look, board, mood, captions }, or null when anything in the link is damaged or unknown.
+// '#r=...' => { script, look, board, mood, captions, endLine, styled }, or null when anything in the link is damaged or
+// unknown. styled says that the link holds a caption choice of its own.
 export async function openLink(hash) {
   const link = await fromLink(hash);
   if (!link || !Object.hasOwn(TURN, link.look) || !link.swaps.every(([, , name]) => name === null || hasPicture(name)))
     return null;
-  const { script, look, swaps, mood = 'auto' } = link;
+  const { script, look, swaps, mood = 'auto', endLine = true } = link;
+  const styled = link.captions !== undefined;
   const captions = link.captions === false ? false : captionStyle(link.captions);
   const { board } = makeBoard(script);
   for (const [index, slot, icon] of swaps)
     if (board.scenes[index])
       board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
   loadPictures(picturesIn(board.scenes));
-  return captions !== null && checkBoard(board).ok ? { script, look, board, mood, captions } : null;
+  return captions !== null && checkBoard(board).ok ? { script, look, board, mood, captions, endLine, styled } : null;
 }
 
 // ---------- the directory ----------
@@ -196,12 +198,14 @@ export function makerOf({ pictures = [], renderer }) {
 }
 export const planOf = (work) => route({ ...work, canDraw: ![null, 'film'].includes(makerOf(work.recipe)) });
 // The part of an address that brings words along to the board. The rest of the address says whose style it is.
-export const startLink = ({ script, look, mood = 'auto' }) =>
+export const startLink = ({ script, look, mood = 'auto', captions, endLine }) =>
   makeLink({
     script,
     look: Object.hasOwn(TURN, look) ? look : 'paper',
     board: makeBoard(script).board,
     mood,
+    captions,
+    endLine,
     start: true,
   });
 

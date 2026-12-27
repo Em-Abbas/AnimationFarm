@@ -307,10 +307,13 @@ export function formsOf(word) {
   add("'s");
   add('ies', 'y');
   add('ves', 'f');
-  add('es');
+  // Only these endings normally take -es. Cutting it from "cares" would find "car".
+  if (/(?:s|x|z|ch|sh|o)es$/.test(word)) add('es');
   if (!word.endsWith('ss')) add('s');
   for (const end of ['ing', 'ed', 'er', 'd']) {
     if (!word.endsWith(end) || word.length < end.length + 3) continue;
+    // A lone d is cut only after an e, as in "used". "Card" is not a form of "car".
+    if (end === 'd' && !word.endsWith('ed')) continue;
     const root = word.slice(0, -end.length);
     if (end !== 'er') forms.push(root);
     if (end !== 'er' && end !== 'd') forms.push(`${root}e`);

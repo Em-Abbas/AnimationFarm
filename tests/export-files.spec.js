@@ -17,7 +17,11 @@ async function open(page, words = script) {
 
 async function showExport(page) {
   await page.locator('#make').click();
-  await page.locator('#steps [data-step="export"]').click();
+  // Firefox can scroll the step under the sticky search bar while the editor opens.
+  const step = page.locator('body[data-state="done"] #steps [data-step="export"]');
+  await expect(step).toBeVisible();
+  await expect(step).toBeEnabled();
+  await step.press('Enter');
   await expect(page.locator('#export-info')).toBeVisible();
 }
 
@@ -89,24 +93,27 @@ test('every browser: the storyboard opens offline and leaves the paused preview 
   const preview = () => page.locator('#reel').evaluate((canvas) => canvas.toDataURL());
   const before = await preview();
   const time = await page.locator('#seek').inputValue();
-  const ready = page.waitForEvent('download');
-  await page.locator('#storyboard').click();
-  const file = await ready;
+  const [file] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30_000 }),
+    page.locator('#storyboard').click(),
+    expect(page.locator('#download-status')).toHaveText(/^Storyboard saved\./),
+  ]);
   expect(file.suggestedFilename()).toBe('animationfarm-the-cat-sleeps-all-storyboard.html');
   expect(await preview()).toBe(before);
   expect(await page.locator('#seek').inputValue()).toBe(time);
   const sheet = await context.newPage();
   await sheet.route('**/*', (route) => route.abort());
-  await sheet.setContent(fs.readFileSync(await file.path(), 'utf8'));
+  await sheet.setContent(fs.readFileSync(await file.path(), 'utf8'), { waitUntil: 'domcontentloaded' });
   await sheet.emulateMedia({ media: 'print' });
   await expect(sheet.locator('article p')).toHaveText([
     line,
     'The dog runs home.',
     'A small bird sings a very long song.',
   ]);
-  const pictures = await sheet
-    .locator('img')
-    .evaluateAll((imgs) => imgs.map((img) => [img.naturalWidth, img.naturalHeight]));
+  const pictures = await sheet.locator('img').evaluateAll(async (imgs) => {
+    await Promise.all(imgs.map((img) => img.decode()));
+    return imgs.map((img) => [img.naturalWidth, img.naturalHeight]);
+  });
   expect(pictures).toEqual([
     [360, 640],
     [360, 640],

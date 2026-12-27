@@ -80,6 +80,42 @@ test('no voice offers captions without a silent WAV', async ({ page }) => {
   await expect(page.locator('#subtitles')).toBeEnabled();
 });
 
+test('every browser: the storyboard opens offline and leaves the paused preview alone', async ({ page, context }) => {
+  await open(page);
+  await showExport(page);
+  await page.locator('#seek').press('PageUp');
+  await expect(page.locator('#playback')).toHaveAccessibleName('Play preview');
+  await expect(page.locator('#cover')).toBeEnabled();
+  const preview = () => page.locator('#reel').evaluate((canvas) => canvas.toDataURL());
+  const before = await preview();
+  const time = await page.locator('#seek').inputValue();
+  const ready = page.waitForEvent('download');
+  await page.locator('#storyboard').click();
+  const file = await ready;
+  expect(file.suggestedFilename()).toBe('animationfarm-the-cat-sleeps-all-storyboard.html');
+  expect(await preview()).toBe(before);
+  expect(await page.locator('#seek').inputValue()).toBe(time);
+  const sheet = await context.newPage();
+  await sheet.route('**/*', (route) => route.abort());
+  await sheet.setContent(fs.readFileSync(await file.path(), 'utf8'));
+  await sheet.emulateMedia({ media: 'print' });
+  await expect(sheet.locator('article p')).toHaveText([
+    line,
+    'The dog runs home.',
+    'A small bird sings a very long song.',
+  ]);
+  const pictures = await sheet
+    .locator('img')
+    .evaluateAll((imgs) => imgs.map((img) => [img.naturalWidth, img.naturalHeight]));
+  expect(pictures).toEqual([
+    [360, 640],
+    [360, 640],
+    [360, 640],
+  ]);
+  expect(await sheet.locator('img').evaluateAll((imgs) => new Set(imgs.map((img) => img.src)).size)).toBe(3);
+  await sheet.close();
+});
+
 test('caption timing waits for the voice and both files become available together', async ({ page }) => {
   const ready = Promise.withResolvers();
   await page.route('**/local/status', (route) => route.fulfill({ json: { voices: [{ id: 'test', name: 'Test' }] } }));
@@ -91,12 +127,14 @@ test('caption timing waits for the voice and both files become available togethe
   await useVoice(page, 'local/test');
   await showExport(page);
   await expect(page.locator('#subtitles')).toBeDisabled();
+  await expect(page.locator('#storyboard')).toBeDisabled();
   await expect(page.locator('#narration')).toBeHidden();
   ready.resolve();
   await expect(page.locator('#narration')).toBeVisible();
   await expect(page.locator('#narration')).toBeEnabled();
   await expect(page.locator('#subtitles')).toBeEnabled();
   await expect(page.locator('#export-time')).toContainText('0:06');
+  await expect(page.locator('#storyboard')).toBeEnabled();
 });
 
 test('saving captions and video does not cancel a requested voice file', async ({ page }) => {

@@ -28,7 +28,7 @@ function follow(texts, clip) {
     return texts.map((text, i) => ({ text, start: said[i].start, end: said[i + 1]?.start ?? length }));
   const words = guess(texts);
   const k = length / words.at(-1).end;
-  return words.map((w) => ({ text: w.text, start: w.start * k, end: w.end * k }));
+  return words.map((w, i) => ({ text: w.text, start: w.start * k, end: i === words.length - 1 ? length : w.end * k }));
 }
 
 export function timeLines({ lines, clips }) {

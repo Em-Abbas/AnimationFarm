@@ -1,10 +1,10 @@
-// The only file that knows the modules. It calls them in order and hands each one just the data it needs.
-// The page in src/ui/ talks to this file and to nothing else.
+// The page talks to the modules through this file.
 import * as catalog from './modules/catalog/index.js';
-import { makeClips, openFilm, planShots, price, unmade } from './modules/clips/index.js';
+import { planShots } from './modules/clips/index.js';
+export { filmPrice, makeFilm } from './modules/clips/index.js';
 import { canDraw, draw, drawEndLine, drawOver, FPS, H, loadShapes, prepare, sceneAt, W } from './modules/draw/index.js';
 import { captionChanges, captionStyle } from './modules/draw/index.js';
-export { CAPTION_PRESETS } from './modules/draw/index.js';
+export { CAPTION_PRESETS, captionStyle } from './modules/draw/index.js';
 import { find } from './modules/find/index.js';
 import { draft, isSaved, keepDraft, opened, recent, saved, toggle } from './modules/keep/index.js';
 import {
@@ -28,6 +28,7 @@ import {
   putPicture,
 } from './modules/plan/index.js';
 import { isIdea, route } from './modules/route/index.js';
+import { storyboard } from './modules/save/storyboard.js';
 import { fromLink, toLink } from './modules/share/index.js';
 import { makeMusic, mix, openOwnMusic as openMusic } from './modules/sound/index.js';
 import { timeLines, trimToLimit } from './modules/timing/index.js';
@@ -69,20 +70,20 @@ function withTiming(board, timing) {
 
 const timedScene = (scene) => ({ ...scene, props: cuePictures(scene) });
 
-// script text => { board, seconds }. seconds is the length of the whole script, also when it is too long for one reel.
-// With the storyboard from before, lines that did not change keep their pictures.
-// With the person's own audio, the reel follows that at once, and the answer also has the clips. The audio sets the
-// length, so no line is left out for being slow to read.
-export function makeBoard(script, before, audio) {
+// Keep pictures on unchanged lines. With a recording, the audio sets the length and no line is left out.
+export function makeBoard(script, before, audio, recording) {
   const all = linesOf(script);
   const { duration: seconds, scenes } = timeLines({ lines: all });
-  const { keep } = audio ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
+  const { keep } = audio || recording ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
   const plan = planScenes({ lines: fitLines(all.slice(0, keep)), vocabulary });
   if (before) plan.scenes = carryPictures({ oldScenes: before.scenes, newScenes: plan.scenes });
   loadPictures(picturesIn(plan.scenes));
   const lines = plan.scenes.map((s) => s.line);
   if (audio) return follow(plan, alignOwnAudio({ audio, lines }));
-  return { board: withTiming(plan, timeLines({ lines })), seconds };
+  // A refreshed recording has no sound. Keep its cuts so the same shots still match the paid jobs.
+  const clips = recording?.map((duration) => ({ joined: true, audio: { duration } }));
+  const timing = timeLines({ lines, clips });
+  return { board: withTiming(plan, timing), seconds: recording ? timing.duration : seconds };
 }
 
 // Reads the storyboard aloud. The new storyboard follows the voice, and the clips go into the sound.
@@ -141,8 +142,7 @@ export function readDraft(value) {
   return board && picturesIn(board.scenes).every(hasPicture) ? board : null;
 }
 
-// Only the pictures that the person changed go into the link. The rest follows from the words.
-// A picture of their own stays on their device. The link has the picture that the words give instead.
+// Share picture swaps only. Private pictures stay on the device and revert to the script's choice in links.
 // With start, the link opens the editor instead of playing the reel.
 export function makeLink({ script, look, board, mood, captions, endLine, start }) {
   const own = makeBoard(script).board;
@@ -156,7 +156,7 @@ export function makeLink({ script, look, board, mood, captions, endLine, start }
     if (original.props.length > scene.props.length) changes.push([i, 1, null]);
     return changes;
   });
-  if (captions !== false) captions = captionChanges(captions);
+  if (captions) captions = captionChanges(captions) ?? (start ? {} : undefined);
   return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, endLine, start });
 }
 const LONGEST_IN_LINK = 12_000; // letters. A reel uses 4,000 at most
@@ -235,13 +235,6 @@ export const shotsOf = (board, { name, look }) =>
     title: board.title,
     style: `${name}. ${look.texture} ${look.light} ${look.motion} ${look.camera}`,
   });
-// Clips that are finished already cost nothing more.
-export const filmPrice = (shots, signal) => price({ signal, seconds: unmade({ shots }).map((s) => s.seconds) });
-export async function makeFilm(shots, { key, onProgress, signal }) {
-  const film = await openFilm(await makeClips({ shots, key, onProgress, signal }));
-  return { shots, frame: film.frame, close: film.close };
-}
-
 // ---------- sound and saving ----------
 const TURN = {
   toy: 'slide',
@@ -272,6 +265,15 @@ export async function soundtrack(board, look, clips = [], mood = 'auto', track) 
 }
 
 export const soundOf = ({ board, look, clips, mood, track }) => soundtrack(board, look, clips, mood, track?.audio);
+
+export async function saveStoryboard({ board, look, film, signal, onProgress }) {
+  signal.throwIfAborted();
+  const reader = film && { shots: film.shots, ...(await film.fork()) };
+  const drawFrame = reader
+    ? (ctx, time) => drawFilm(ctx, board, reader, time, { captions: false })
+    : (ctx, time) => draw(ctx, board, look, time, { small: true });
+  return storyboard({ board, ...FRAME, drawFrame, signal, onProgress }).finally(() => reader?.close());
+}
 
 // Answers { blob, name }. The name comes from the first words, with plain letters only.
 export async function saveReel({ board, look, clips, mood, track, film, endLine, captions, onProgress, signal }) {

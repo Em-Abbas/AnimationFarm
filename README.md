@@ -86,6 +86,8 @@ You don't choose tools. The style says what its videos need, and the app picks t
 | 3D cartoons, Anime, Cinematic                                        | By ImagineArt, with credits from your account. You see the price first |
 | 3D explainers, Math and data, Motion graphics, Retro 3D              | With the files on their pages, by you or your AI agent                 |
 
+After refreshing the same tab, enter a key from the original ImagineArt account to resume the video. The editor remembers job IDs and the timing of your own narration. Choose your recording again to include its sound. You see a price for any missing clips before ordering them. If a request lost its reply, check ImagineArt history before starting over.
+
 The six animated styles use simple looks of our own in the app, so they come close to a creator's style but don't match it yet. The files on the page of a category go much further.
 
 ### Everything to make it yourself
@@ -99,6 +101,8 @@ When the video is ready, **Watch** it, **Edit** a picture or turn off the closin
 ### Save the parts you need
 
 In **Export**, drag the slider under your reel to pause on a frame. The arrow keys move it one frame at a time, and Page Up and Page Down move it one second. Select **Cover image** to save that frame as a 1080 × 1920 PNG.
+
+**Storyboard** downloads one HTML file with a picture, time range and script for every scene. Wait for the voice to finish so the times match the reel. Open the file in a browser, even offline, and choose **Print** to put it on paper or save a PDF. The pictures include your own photos, so check the sheet before sharing it. Captions and the closing credit stay off the pictures so you can read the lines beside them.
 
 Under **Show captions in the video** you choose how the captions look. Press a ready-made style, such as **Bold yellow** or **One word**, or set each part in the menus, which a phone keeps behind **Customize**: the position, the size, the colour of the spoken word, a box behind the words, what the spoken word does, and ALL CAPS. A link to your reel keeps these choices.
 

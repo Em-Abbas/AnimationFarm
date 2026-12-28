@@ -241,6 +241,8 @@ test('opening an idea on the desktop carries the mode, words, look and music to 
     await expect(app.getByRole('radio', { name: desktop })).toBeChecked();
     await expect(app.locator('#voice')).toHaveValue(voice);
     await expect(app.locator('#music')).toHaveValue('none');
+    await expect(app.locator('#captions')).not.toBeChecked();
+    await expect(app.locator('#endline')).not.toBeChecked();
     await app.close();
     await page.keyboard.press('Escape');
   }

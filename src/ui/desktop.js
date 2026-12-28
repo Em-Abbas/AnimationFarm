@@ -72,7 +72,7 @@ export function startDesktop({ box, source, music, voice, captions }) {
       script,
       look,
       mood: music.mood,
-      captions: captions.chosen,
+      captions: captions.picked,
       endLine: $('#endline').checked,
     });
     link.href = target.href;

@@ -55,6 +55,7 @@ export async function startDraft({ box, music, voice, captions, resume }) {
       recording: box.filming ? (box.clips?.map(({ audio }) => audio.duration) ?? box.recording) : undefined,
       pictures: reel.hasUploads(board),
       swaps: reel.swapsOf(box.script, board),
+      cuts: board.legacyScript === box.script ? undefined : 2,
     });
   }
   let look = box.look;

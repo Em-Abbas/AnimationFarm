@@ -142,7 +142,7 @@ export function startBox({ onMake, onChange, audio }) {
     draft(preview) {
       if (preview.scenes.length >= board.scenes.length) return preview;
       const scenes = [...preview.scenes, ...board.scenes.slice(preview.scenes.length)];
-      return reel.makeBoard(field.value.trim() || BLANK, { scenes }, audio()).board;
+      return reel.makeBoard(field.value.trim() || BLANK, { ...preview, scenes }, audio()).board;
     },
     // A reel that was made keeps its own storyboard. The box continues from it, so swapped pictures stay.
     set board(next) {

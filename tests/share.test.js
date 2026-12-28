@@ -126,3 +126,9 @@ test('only the second picture can be removed by a remix', async () => {
   assert.deepEqual(await fromLink(await toLink(reel)), reel);
   assert.equal(await fromLink(await toLink({ ...reel, swaps: [[0, 0, null]] })), null);
 });
+
+test('the scene cuts in a link are optional and must be known', async () => {
+  const current = { ...REEL, cuts: 2 };
+  assert.deepEqual(await fromLink(await toLink(current)), current);
+  assert.equal(await fromLink(await toLink({ ...REEL, cuts: 3 })), null);
+});

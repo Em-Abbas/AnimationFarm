@@ -73,11 +73,13 @@ const timedScene = (scene) => ({ ...scene, props: cuePictures(scene) });
 
 // Keep pictures on unchanged lines. With a recording, the audio sets the length and no line is left out.
 export function makeBoard(script, before, audio, recording) {
-  const all = linesOf(script);
+  const legacy = before?.legacyScript === script;
+  const all = linesOf(script, legacy);
   const { duration: seconds, scenes } = timeLines({ lines: all });
   const { keep } = audio || recording ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
   const plan = planScenes({ lines: fitLines(all.slice(0, keep)), vocabulary });
-  if (before) plan.scenes = carryPictures({ oldScenes: before.scenes, newScenes: plan.scenes });
+  if (legacy) plan.legacyScript = script; // keep old numbered edits and paid shots until the words change
+  if (before?.scenes) plan.scenes = carryPictures({ oldScenes: before.scenes, newScenes: plan.scenes });
   loadPictures(picturesIn(plan.scenes));
   const lines = plan.scenes.map((s) => s.line);
   if (audio) return follow(plan, alignOwnAudio({ audio, lines }));
@@ -145,7 +147,7 @@ export function readDraft(value) {
 
 // Drafts and links keep picture changes but never the person's own files.
 export function swapsOf(script, board) {
-  const own = makeBoard(script).board;
+  const own = makeBoard(script, { legacyScript: board.legacyScript }).board;
   return board.scenes.flatMap((scene, i) => {
     const original = own.scenes[i];
     if (original?.line !== scene.line) return []; // a recording can hold more lines than the link opens
@@ -162,12 +164,14 @@ export function makeLink({ script, look, board, mood, captions, endLine, start }
   const swaps = board ? swapsOf(script, board) : [];
   if (mood === 'own') mood = 'auto';
   if (captions) captions = captionChanges(captions) ?? (start ? {} : undefined);
-  return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, endLine, start });
+  const cuts = swaps.length && board.legacyScript !== script ? 2 : undefined;
+  return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, cuts, mood, captions, endLine, start });
 }
 const LONGEST_IN_LINK = 12_000; // letters. A reel uses 4,000 at most
 
-export function draftBoard({ script, swaps }) {
-  const { board } = makeBoard(script);
+export function draftBoard({ script, look, swaps, cuts }) {
+  const legacyScript = !cuts && (swaps.length || look === 'film') ? script : undefined;
+  const { board } = makeBoard(script, { legacyScript });
   for (const [index, slot, icon] of swaps)
     if (board.scenes[index] && (icon === null || hasPicture(icon)))
       board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
@@ -180,10 +184,10 @@ export async function openLink(hash) {
   const link = await fromLink(hash);
   if (!link || !Object.hasOwn(TURN, link.look) || !link.swaps.every(([, , name]) => name === null || hasPicture(name)))
     return null;
-  const { script, look, swaps, mood = 'auto', endLine = true } = link;
+  const { script, look, mood = 'auto', endLine = true } = link;
   const styled = link.captions !== undefined;
   const captions = link.captions === false ? false : captionStyle(link.captions);
-  const board = draftBoard({ script, swaps });
+  const board = draftBoard(link);
   return captions !== null && checkBoard(board).ok ? { script, look, board, mood, captions, endLine, styled } : null;
 }
 
@@ -296,13 +300,10 @@ export async function saveReel({ board, look, clips, mood, track, film, endLine,
   });
   return { blob, name: `${fileName(board.scenes[0].line)}.${extension}` };
 }
-export const fileName = (line) =>
-  [
-    'animationfarm',
-    ...(line
-      .normalize('NFKD')
-      .toLowerCase()
-      .replace(/[\u0300-\u036f'’]/g, '')
-      .match(/[a-z0-9]+/g)
-      ?.slice(0, 4) ?? []),
-  ].join('-');
+export function fileName(line) {
+  const plain = line
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[\u0300-\u036f'’]/g, '');
+  return ['animationfarm', ...(plain.match(/[a-z0-9]+/g)?.slice(0, 4) ?? [])].join('-');
+}

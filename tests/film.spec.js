@@ -314,3 +314,27 @@ test('an idea is enough: the script is written first, and then the price is aske
   await expect(page.getByRole('button', { name: 'Save video' })).toBeVisible();
   expect(sent.map(({ body }) => body.input.prompt).join()).toContain('The lamp still burns');
 });
+
+test('refresh keeps the same paid cut for a film draft made before titles stayed together', async ({ page }) => {
+  const sent = await pretend(page);
+  await page.goto(board('Cinematic'));
+  await page.waitForFunction(() => window.ready);
+  await page.evaluate(() => {
+    const old = { script: 'Capt. Smith.', look: 'film', mood: 'auto', voice: '' };
+    sessionStorage.setItem('pedia.draft', JSON.stringify(old));
+  });
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await page.locator('#make').click();
+  // The original two 2.4s scenes made one 5s shot. Replanning the words would order a different 3s shot.
+  await expect(page.locator('#cost')).toContainText('25 credits');
+  await page.getByLabel('Your ImagineArt key').fill('secret-key');
+  await shoot(page);
+  await expect(page.locator('#save')).toBeVisible();
+  expect(sent.map(({ body }) => body.input.duration)).toEqual([5]);
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await page.locator('#make').click();
+  await expect(page.locator('#cost')).toContainText('recover your clips without spending credits');
+  expect(sent).toHaveLength(1);
+});

@@ -1,9 +1,4 @@
-// Job: remember what someone saved and opened. It stays in this browser and goes nowhere else.
-// An item is { kind: 'category' or 'creator', id, name, colours }.
-// A draft keeps the words, choices and any recording's line lengths for a film. look can be null, and
-// from is the { kind, id } that they copy. It goes when the tab closes.
-// keepDraft(work)   draft() => work or null
-// toggle(item) => is it saved now   isSaved(item)   saved() => [item]   opened(item)   recent() => [item], the latest first
+// Saved items and the most recently opened pages stay in this browser.
 const KEYS = { saved: 'pedia.saved', recent: 'pedia.recent' };
 const MOST = { saved: 500, recent: 8 };
 
@@ -32,47 +27,6 @@ function write(list, items) {
 }
 const small = ({ kind, id, name, colours }) => ({ kind, id, name, colours });
 const without = (list, { id }) => read(list).filter((item) => item.id !== id);
-
-const DRAFT = 'pedia.draft';
-export function keepDraft({ script, look, mood, voice, from, recording, asIs, captions, endLine }) {
-  try {
-    if (script)
-      sessionStorage.setItem(
-        DRAFT,
-        JSON.stringify({ script, look, mood, voice, from, recording, asIs, captions, endLine }),
-      );
-    else sessionStorage.removeItem(DRAFT);
-  } catch {
-    // storage is off or full, so there is no draft
-  }
-}
-export function draft() {
-  try {
-    const work = JSON.parse(sessionStorage.getItem(DRAFT));
-    if (typeof work?.script !== 'string' || typeof work.mood !== 'string') return null;
-    const { script, look, mood, voice, from, recording } = work;
-    return {
-      script,
-      look: typeof look === 'string' ? look : null,
-      mood,
-      voice: typeof voice === 'string' ? voice : undefined,
-      asIs: work.asIs === true,
-      captions: work.captions,
-      endLine: work.endLine !== false,
-      recording:
-        look === 'film' &&
-        Array.isArray(recording) &&
-        recording.length > 0 &&
-        recording.length <= 40 &&
-        recording.every((s) => Number.isFinite(s) && s > 0 && s <= 180)
-          ? recording
-          : undefined,
-      from: isOne(from) ? from : null,
-    };
-  } catch {
-    return null;
-  }
-}
 
 export const saved = () => read('saved');
 export const recent = () => read('recent');

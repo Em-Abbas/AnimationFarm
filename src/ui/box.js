@@ -52,6 +52,7 @@ export function startBox({ onMake, onChange, audio }) {
     recording = lengths;
     asIs = Boolean(lengths);
     refresh();
+    document.dispatchEvent(new Event('draftchange'));
   }
   document.addEventListener('voiceopened', () => {
     if (!recording) return;
@@ -126,6 +127,7 @@ export function startBox({ onMake, onChange, audio }) {
     set asIs(value) {
       asIs = value;
       refresh();
+      document.dispatchEvent(new Event('draftchange'));
     },
     get board() {
       return board;

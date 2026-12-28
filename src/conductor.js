@@ -5,8 +5,9 @@ export { filmPrice, makeFilm } from './modules/clips/index.js';
 import { canDraw, draw, drawEndLine, drawOver, FPS, H, loadShapes, prepare, sceneAt, W } from './modules/draw/index.js';
 import { captionChanges, captionStyle } from './modules/draw/index.js';
 export { CAPTION_PRESETS, captionStyle } from './modules/draw/index.js';
-import { find } from './modules/find/index.js';
-import { draft, isSaved, keepDraft, opened, recent, saved, toggle } from './modules/keep/index.js';
+export { find } from './modules/find/index.js';
+export { draft, keepDraft } from './modules/drafts/index.js';
+export { isSaved, opened, recent, saved, toggle } from './modules/keep/index.js';
 import {
   addOwnPicture,
   hasPicture,
@@ -142,12 +143,10 @@ export function readDraft(value) {
   return board && picturesIn(board.scenes).every(hasPicture) ? board : null;
 }
 
-// Share picture swaps only. Private pictures stay on the device and revert to the script's choice in links.
-// With start, the link opens the editor instead of playing the reel.
-export function makeLink({ script, look, board, mood, captions, endLine, start }) {
+// Drafts and links keep picture changes but never the person's own files.
+export function swapsOf(script, board) {
   const own = makeBoard(script).board;
-  if (mood === 'own') mood = 'auto'; // their own track stays on their device
-  const swaps = board.scenes.flatMap((scene, i) => {
+  return board.scenes.flatMap((scene, i) => {
     const original = own.scenes[i];
     if (original?.line !== scene.line) return []; // a recording can hold more lines than the link opens
     const changes = scene.props.flatMap(({ icon }, slot) =>
@@ -156,13 +155,27 @@ export function makeLink({ script, look, board, mood, captions, endLine, start }
     if (original.props.length > scene.props.length) changes.push([i, 1, null]);
     return changes;
   });
+}
+export const hasUploads = (board) => picturesIn(board.scenes).some(isOwnName);
+
+export function makeLink({ script, look, board, mood, captions, endLine, start }) {
+  const swaps = board ? swapsOf(script, board) : [];
+  if (mood === 'own') mood = 'auto';
   if (captions) captions = captionChanges(captions) ?? (start ? {} : undefined);
   return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, endLine, start });
 }
 const LONGEST_IN_LINK = 12_000; // letters. A reel uses 4,000 at most
 
-// '#r=...' => { script, look, board, mood, captions, endLine, styled }, or null when anything in the link is damaged or
-// unknown. styled says that the link holds a caption choice of its own.
+export function draftBoard({ script, swaps }) {
+  const { board } = makeBoard(script);
+  for (const [index, slot, icon] of swaps)
+    if (board.scenes[index] && (icon === null || hasPicture(icon)))
+      board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
+  loadPictures(picturesIn(board.scenes));
+  return board;
+}
+
+// A link can override the look's caption settings. Damaged or unknown links return null.
 export async function openLink(hash) {
   const link = await fromLink(hash);
   if (!link || !Object.hasOwn(TURN, link.look) || !link.swaps.every(([, , name]) => name === null || hasPicture(name)))
@@ -170,11 +183,7 @@ export async function openLink(hash) {
   const { script, look, swaps, mood = 'auto', endLine = true } = link;
   const styled = link.captions !== undefined;
   const captions = link.captions === false ? false : captionStyle(link.captions);
-  const { board } = makeBoard(script);
-  for (const [index, slot, icon] of swaps)
-    if (board.scenes[index])
-      board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
-  loadPictures(picturesIn(board.scenes));
+  const board = draftBoard({ script, swaps });
   return captions !== null && checkBoard(board).ok ? { script, look, board, mood, captions, endLine, styled } : null;
 }
 
@@ -185,12 +194,10 @@ export const openCategory = (id, signal) => catalog.openCategory({ base, id, sig
 export const openCreators = (id, page, signal) => catalog.openCreators({ base, id, page, signal });
 export const openCreator = (id, signal) => catalog.openCreator({ base, id, signal });
 export const { openGuide, openInside } = catalog;
-export { draft, find, isSaved, keepDraft, opened, recent, saved, toggle };
 
 export const styleOf = async ({ kind, id }) => (await (kind === 'creator' ? openCreator(id) : openCategory(id))).style;
 
-// Who makes the pictures of a style: one of our looks, 'film' for a video model, or null when nobody can yet.
-// In: a recipe, or a category from the front file
+// A recipe or category uses a drawn look, generated film, or has no renderer yet.
 export function makerOf({ pictures = [], renderer }) {
   const look = renderer?.id ?? renderer;
   if (Object.hasOwn(TURN, look ?? '') && canDraw(look)) return look;
@@ -198,16 +205,8 @@ export function makerOf({ pictures = [], renderer }) {
 }
 export const planOf = (work) => route({ ...work, canDraw: ![null, 'film'].includes(makerOf(work.recipe)) });
 // The part of an address that brings words along to the board. The rest of the address says whose style it is.
-export const startLink = ({ script, look, mood = 'auto', captions, endLine }) =>
-  makeLink({
-    script,
-    look: Object.hasOwn(TURN, look) ? look : 'paper',
-    board: makeBoard(script).board,
-    mood,
-    captions,
-    endLine,
-    start: true,
-  });
+export const startLink = ({ look, ...choices }) =>
+  makeLink({ ...choices, look: Object.hasOwn(TURN, look) ? look : 'paper', start: true });
 
 // ---------- one frame ----------
 const END = 1.5; // seconds that the closing line shows

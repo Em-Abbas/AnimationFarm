@@ -6,18 +6,22 @@ const recording = 'tests/audio/spoken.wav';
 const line = 'The cat sleeps all day long.';
 const script = line + ' The dog runs home. A small bird sings a very long song.';
 
-async function open(page, words = script) {
+async function open(page, words = script, look = 'Toy') {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(board());
+  await page.goto(board(look));
   await page.waitForFunction(() => window.ready);
   await useVoice(page, '');
   await page.locator('#script').fill(words);
-  await choose(page, 'Stickman');
+  if (look !== 'Stickman') await choose(page, 'Stickman');
 }
 
 async function showExport(page) {
   await page.locator('#make').click();
-  await page.locator('#steps [data-step="export"]').click();
+  // Firefox can scroll the step under the sticky search bar while the editor opens.
+  const step = page.locator('body[data-state="done"] #steps [data-step="export"]');
+  await expect(step).toBeVisible();
+  await expect(step).toBeEnabled();
+  await step.press('Enter');
   await expect(page.locator('#export-info')).toBeVisible();
 }
 
@@ -80,6 +84,47 @@ test('no voice offers captions without a silent WAV', async ({ page }) => {
   await expect(page.locator('#subtitles')).toBeEnabled();
 });
 
+test('every browser: the storyboard opens offline and leaves the paused preview alone', async ({ page }) => {
+  page.setDefaultTimeout(30_000);
+  await open(page, script, 'Stickman');
+  await showExport(page);
+  await page.locator('#seek').press('PageUp');
+  await expect(page.locator('#playback')).toHaveAccessibleName('Play preview');
+  await expect(page.locator('#cover')).toBeEnabled();
+  const preview = () => page.locator('#reel').evaluate((canvas) => canvas.toDataURL());
+  const before = await preview();
+  const time = await page.locator('#seek').inputValue();
+  const [file] = await Promise.all([
+    page.waitForEvent('download', { timeout: 30_000 }),
+    page.locator('#storyboard').click(),
+    expect(page.locator('#download-status')).toHaveText(/^Storyboard saved\./),
+  ]);
+  expect(file.suggestedFilename()).toBe('animationfarm-the-cat-sleeps-all-storyboard.html');
+  expect(await preview()).toBe(before);
+  expect(await page.locator('#seek').inputValue()).toBe(time);
+  // Read the exact Blob Firefox was asked to save before leaving the editor that owns its URL.
+  const html = await page.evaluate(async (url) => (await fetch(url)).text(), file.url());
+  await page.route('**/*', (route) => route.abort());
+  await page.goto('about:blank');
+  await page.emulateMedia({ media: 'print' });
+  await page.setContent(html, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('article p')).toHaveText([
+    line,
+    'The dog runs home.',
+    'A small bird sings a very long song.',
+  ]);
+  const pictures = await page.locator('img').evaluateAll(async (imgs) => {
+    await Promise.all(imgs.map((img) => img.decode()));
+    return imgs.map((img) => [img.naturalWidth, img.naturalHeight]);
+  });
+  expect(pictures).toEqual([
+    [360, 640],
+    [360, 640],
+    [360, 640],
+  ]);
+  expect(await page.locator('img').evaluateAll((imgs) => new Set(imgs.map((img) => img.src)).size)).toBe(3);
+});
+
 test('caption timing waits for the voice and both files become available together', async ({ page }) => {
   const ready = Promise.withResolvers();
   await page.route('**/local/status', (route) => route.fulfill({ json: { voices: [{ id: 'test', name: 'Test' }] } }));
@@ -91,12 +136,14 @@ test('caption timing waits for the voice and both files become available togethe
   await useVoice(page, 'local/test');
   await showExport(page);
   await expect(page.locator('#subtitles')).toBeDisabled();
+  await expect(page.locator('#storyboard')).toBeDisabled();
   await expect(page.locator('#narration')).toBeHidden();
   ready.resolve();
   await expect(page.locator('#narration')).toBeVisible();
   await expect(page.locator('#narration')).toBeEnabled();
   await expect(page.locator('#subtitles')).toBeEnabled();
   await expect(page.locator('#export-time')).toContainText('0:06');
+  await expect(page.locator('#storyboard')).toBeEnabled();
 });
 
 test('saving captions and video does not cancel a requested voice file', async ({ page }) => {

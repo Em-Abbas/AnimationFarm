@@ -62,6 +62,22 @@ const INFO = plist([
   ['LSUIElement', '<true/>'],
 ]);
 
+const desktopLinks = (desktop, name) => [path.join(desktop, name), path.join(desktop, `${name}.app`)];
+const entry = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
+const target = (file) => entry(file)?.isSymbolicLink() && fs.readlinkSync(file);
+
+// A matching name alone does not make a folder ours to replace or remove.
+function ourBundle(apps, name) {
+  const bundle = path.join(apps, `${name}.app`);
+  const existing = entry(bundle);
+  if (!existing) return bundle;
+  const info = path.join(bundle, 'Contents/Info.plist');
+  const id = name === NAME ? ID : 'art.imagine.creativefarmpedia';
+  if (!existing.isDirectory() || !entry(info)?.isFile()) return null;
+  const marker = `<key>CFBundleIdentifier</key>${string(id)}`;
+  return fs.readFileSync(info, 'utf8').includes(marker) ? bundle : null;
+}
+
 const mac = {
   places: () => ({
     desktop: path.join(os.homedir(), 'Desktop'),
@@ -69,7 +85,12 @@ const mac = {
     dock: process.env.ANIMATIONFARM_DOCK || 'com.apple.dock', // the tests bring a list of their own
   }),
   async add({ node, app, desktop, apps, dock }) {
-    const bundle = path.join(apps, `${NAME}.app`);
+    const bundle = ourBundle(apps, NAME);
+    if (!bundle) throw new Error('AnimationFarm.app is already in use in Applications.');
+    const links = desktopLinks(desktop, NAME);
+    const linked = links.some((file) => target(file) === bundle);
+    const free = links.find((file) => !entry(file));
+    if (!linked && !free) throw new Error('Both AnimationFarm shortcut names are already in use on your desktop.');
     fs.rmSync(bundle, { recursive: true, force: true });
     for (const name of ['MacOS', 'Resources']) fs.mkdirSync(path.join(bundle, 'Contents', name), { recursive: true });
     fs.writeFileSync(path.join(bundle, 'Contents/Info.plist'), INFO);
@@ -77,9 +98,8 @@ const mac = {
     fs.writeFileSync(path.join(bundle, 'Contents/MacOS', NAME), start, { mode: 0o755 });
     const icon = icnsOf(fs.readFileSync(path.join(app, 'local/icon.png')));
     fs.writeFileSync(path.join(bundle, 'Contents/Resources/icon.icns'), icon);
-    const shortcut = path.join(desktop, NAME);
-    if (fs.lstatSync(shortcut, { throwIfNoEntry: false })?.isSymbolicLink()) fs.rmSync(shortcut);
-    if (!fs.existsSync(shortcut)) fs.symlinkSync(bundle, shortcut);
+    // The folder from the ZIP has the same name. Beside it, the shortcut is called AnimationFarm.app.
+    if (!linked) fs.symlinkSync(bundle, free);
     const address = pathToFileURL(`${bundle}/`).href;
     if ((await quiet('defaults', ['read', dock, 'persistent-apps'])).includes(address)) return true;
     const file = `<key>file-data</key><dict><key>_CFURLString</key>${string(address)}<key>_CFURLStringType</key><integer>15</integer></dict>`;
@@ -89,9 +109,14 @@ const mac = {
     return true;
   },
   async remove({ home, desktop, apps, dock, name }) {
-    const shortcut = path.join(desktop, name);
-    if (fs.lstatSync(shortcut, { throwIfNoEntry: false })?.isSymbolicLink()) fs.rmSync(shortcut);
-    fs.rmSync(path.join(apps, `${name}.app`), { recursive: true, force: true });
+    const bundle = ourBundle(apps, name);
+    if (!bundle) return;
+    for (const link of desktopLinks(desktop, name)) {
+      const to = target(link);
+      // During an upgrade the old desktop name can already point at the new app.
+      if (to === bundle || (name !== NAME && to === ourBundle(apps, NAME))) fs.unlinkSync(link);
+    }
+    fs.rmSync(bundle, { recursive: true, force: true });
     fs.mkdirSync(home, { recursive: true }); // somebody who set up the ZIP may not have this folder yet
     const copy = path.join(home, 'dock.plist');
     await run('defaults', ['export', dock, copy]);
@@ -99,7 +124,7 @@ const mac = {
     for (let at = 0; ; at++) {
       const tile = await quiet('plutil', ['-extract', `persistent-apps.${at}`, 'xml1', '-o', '-', copy]);
       if (!tile) break;
-      if (!tile.includes(`${name}.app/`)) continue;
+      if (!tile.includes(string(pathToFileURL(`${bundle}/`).href))) continue;
       await run('plutil', ['-remove', `persistent-apps.${at}`, copy]);
       await run('defaults', ['import', dock, copy]);
       if (dock === 'com.apple.dock') await quiet('killall', ['Dock']);

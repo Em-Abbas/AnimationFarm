@@ -34,9 +34,13 @@ const small = ({ kind, id, name, colours }) => ({ kind, id, name, colours });
 const without = (list, { id }) => read(list).filter((item) => item.id !== id);
 
 const DRAFT = 'pedia.draft';
-export function keepDraft({ script, look, mood, voice, from, recording, asIs }) {
+export function keepDraft({ script, look, mood, voice, from, recording, asIs, captions, endLine }) {
   try {
-    if (script) sessionStorage.setItem(DRAFT, JSON.stringify({ script, look, mood, voice, from, recording, asIs }));
+    if (script)
+      sessionStorage.setItem(
+        DRAFT,
+        JSON.stringify({ script, look, mood, voice, from, recording, asIs, captions, endLine }),
+      );
     else sessionStorage.removeItem(DRAFT);
   } catch {
     // storage is off or full, so there is no draft
@@ -53,6 +57,8 @@ export function draft() {
       mood,
       voice: typeof voice === 'string' ? voice : undefined,
       asIs: work.asIs === true,
+      captions: work.captions,
+      endLine: work.endLine !== false,
       recording:
         look === 'film' &&
         Array.isArray(recording) &&

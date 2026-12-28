@@ -1,5 +1,5 @@
 // How the captions look: the switch on the export step, the ready-made styles under it and a menu for each part.
-import { CAPTION_PRESETS } from '../conductor.js';
+import { CAPTION_PRESETS, captionStyle } from '../conductor.js';
 import { $, element } from './page.js';
 
 const PARTS = ['position', 'size', 'colour', 'background', 'effect', 'letters'];
@@ -47,13 +47,18 @@ export function startCaptions() {
     get chosen() {
       return toggle.checked && read();
     },
+    get picked() {
+      return explicit ? this.chosen : undefined;
+    },
     follow(enabled) {
       if (!explicit) toggle.checked = enabled;
     },
     restore(choice) {
+      const style = choice === false ? CAPTION_PRESETS[0].choice : choice && captionStyle(choice);
+      if (!style) return;
       explicit = true;
       toggle.checked = choice !== false;
-      set(choice || CAPTION_PRESETS[0].choice);
+      set(style);
     },
   };
 }

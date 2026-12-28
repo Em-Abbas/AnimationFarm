@@ -77,6 +77,17 @@ test('voice-only WAV and separate captions follow the same recording, even with 
   expect(Number(end.slice(6).replace(',', '.'))).toBeCloseTo(seconds, 2);
 });
 
+test('script TXT keeps one line per scene without voice or captions', async ({ page }) => {
+  const lines = [line, 'A rocket left the café.', 'Five stars!'];
+  await open(page, lines.join(' '), 'Stickman');
+  await showExport(page);
+  await page.locator('#captions').uncheck();
+  await expect(page.locator('#narration')).toBeHidden();
+  await expect(page.locator('#script-txt')).toHaveAccessibleName('Script TXT');
+  const text = await download(page, '#script-txt', 'txt', 'text/plain;charset=utf-8');
+  expect(text.toString('utf8')).toBe(lines.join('\n'));
+});
+
 test('no voice offers captions without a silent WAV', async ({ page }) => {
   await open(page);
   await showExport(page);

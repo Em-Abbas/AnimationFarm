@@ -73,6 +73,13 @@ test('hiding captions keeps the style field readable by older editors', async ()
   assert.deepEqual(await fromLink(link), off);
 });
 
+test('a link keeps the closing line off, and older links leave it on', async () => {
+  const link = await toLink({ ...REEL, endLine: false });
+  assert.deepEqual(await fromLink(link), { ...REEL, endLine: false });
+  assert.equal(await toLink({ ...REEL, endLine: true }), await toLink(REEL));
+  assert.equal(await fromLink(await pack({ v: 1, t: 'Hi.', l: 'toy', s: [], e: 'no' })), null);
+});
+
 test('a link with the wrong shape gives nothing', async () => {
   const good = { v: 1, t: 'Hello there.', l: 'toy', s: [] };
   assert.ok(await fromLink(await pack(good)));
@@ -118,4 +125,10 @@ test('only the second picture can be removed by a remix', async () => {
   const reel = { ...REEL, swaps: [[0, 1, null]] };
   assert.deepEqual(await fromLink(await toLink(reel)), reel);
   assert.equal(await fromLink(await toLink({ ...reel, swaps: [[0, 0, null]] })), null);
+});
+
+test('the scene cuts in a link are optional and must be known', async () => {
+  const current = { ...REEL, cuts: 2 };
+  assert.deepEqual(await fromLink(await toLink(current)), current);
+  assert.equal(await fromLink(await toLink({ ...REEL, cuts: 3 })), null);
 });

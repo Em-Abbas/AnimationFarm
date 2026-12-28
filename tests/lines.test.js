@@ -45,6 +45,11 @@ const cases = {
     '1. Wake up. 2. Drink water. How many? 5. Good.',
     ['1. Wake up.', '2. Drink water.', 'How many?', '5.', 'Good.'],
   ],
+  'steps after an introduction': [
+    'Here are the steps. 1. Check the lifeboats. 2. Watch for ice.',
+    ['Here are the steps.', '1. Check the lifeboats.', '2. Watch for ice.'],
+  ],
+  'a number answering a question': ['How many? 1. Good.', ['How many?', '1.', 'Good.']],
   'long numbered steps without full stops': [
     '1. Put your phone in another room before you go to bed tonight\n2. Read',
     ['1. Put your phone in another room before you go to bed tonight', '2. Read'],
@@ -64,6 +69,23 @@ const cases = {
 };
 for (const [name, [script, lines]] of Object.entries(cases))
   test(`cutting a script into lines: ${name}`, () => assert.deepEqual(linesOf(script), lines));
+
+test('older links can still use the cuts their picture numbers refer to', () => {
+  const script = 'Apr. 15. Capt. Smith. The U.S. Army. 1. Wake up. 2. Go.';
+  assert.deepEqual(linesOf(script, true), [
+    'Apr.',
+    '15.',
+    'Capt.',
+    'Smith.',
+    'The U.S.',
+    'Army.',
+    '1.',
+    'Wake up.',
+    '2.',
+    'Go.',
+  ]);
+  assert.deepEqual(linesOf(script), ['Apr. 15.', 'Capt. Smith.', 'The U.S. Army.', '1. Wake up.', '2. Go.']);
+});
 
 test('many short lines are joined so that none is lost', () => {
   const lines = Array.from({ length: 60 }, (_, i) => `Line ${i}.`);

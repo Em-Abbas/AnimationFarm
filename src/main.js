@@ -8,7 +8,7 @@ import { LOOKS, startBox } from './ui/box.js';
 import { startDraft } from './ui/draft.js';
 import { allowCores, watchForTouch } from './ui/cores.js';
 import { startDesktop } from './ui/desktop.js';
-import { show } from './ui/page.js';
+import { $, show } from './ui/page.js';
 import { startResult } from './ui/result.js';
 import { startShell } from './ui/shell.js';
 import { startSource } from './ui/source.js';
@@ -46,7 +46,7 @@ ask = startAsk({ box, voice, music, captions, writer });
 let style; // a promise of the style that is being copied
 const source = startSource({ box, front, onStyle: (coming) => ask.follow((style = coming)) });
 startGuide();
-const openDesktop = startDesktop({ box, source, music, voice });
+const openDesktop = startDesktop({ box, source, music, voice, captions });
 
 // Create video. The style says what has to happen. The person is asked only for what nobody else can give: the words, an
 // account when a style can't do without one, and a yes before anything costs money.
@@ -70,6 +70,8 @@ async function openStart() {
   history.replaceState(null, '', location.pathname + location.search);
   if (!start) return;
   music.restore(start.mood);
+  if (start.styled) captions.restore(start.captions); // otherwise the style decides
+  $('#endline').checked = start.endLine;
   const picked = new URLSearchParams(location.search).get('voice');
   if (picked === '' || picked?.startsWith('builtin/')) voice.restore(picked);
   if (document.body.dataset.state !== 'write') show('write');
@@ -85,7 +87,7 @@ box.begin();
 const started = isStart(); // loading the page once more would lose the script
 const cameEmpty = !started && !isLink() && !writer.cameBack;
 await openLink();
-startDraft({ box, music, voice, resume: cameEmpty });
+await startDraft({ box, music, voice, captions, resume: cameEmpty });
 await source.begin();
 writer.resume();
 addEventListener('hashchange', openLink); // a link pasted into a page that is already open

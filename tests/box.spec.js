@@ -1,4 +1,5 @@
 // The complete box: every word, the limits, swapped pictures, links and the closing line.
+import { deflateRawSync } from 'node:zlib';
 import { expect } from '@playwright/test';
 import { board, choose, copies, idea, noInstagram, openOptions, outsideOf, test, useVoice } from './directory.js';
 
@@ -170,7 +171,8 @@ test('a swapped picture stays when another line changes', async ({ page }) => {
 
 test('a copied link opens the same reel somewhere else', async ({ page, context, browser }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await open(page, 'Coffee has a fake key. <b>The dog</b> ran home.', 'Paper');
+  const script = 'Coffee has a fake key on Apr. 15. <b>The dog</b> ran home.';
+  await open(page, script, 'Paper');
   await make(page);
   await page
     .locator('#scenes li')
@@ -197,12 +199,13 @@ test('a copied link opens the same reel somewhere else', async ({ page, context,
   await expect(button(friend, 'Save video')).toHaveClass(/soft/);
   for (const name of ['Change the words', 'Copy a link to this reel']) await expect(button(friend, name)).toBeHidden();
   await button(friend, 'Make your own').click();
-  await expect(idea(friend)).toHaveValue('Coffee has a fake key. <b>The dog</b> ran home.');
+  await expect(idea(friend)).toHaveValue(script);
   await copies(friend, 'Paper');
   expect(friend.url()).not.toContain('#');
   await useVoice(friend, '');
   await make(friend);
-  await expect(button(friend, 'Change the rocket picture')).toBeVisible();
+  await expect(friend.locator('#scenes li')).toHaveCount(2);
+  await expect(button(friend.locator('#scenes li').nth(1), 'Change the rocket picture')).toBeVisible();
   await expect(friend.locator('#scenes b')).toHaveCount(0);
   expect(outside).toEqual([]);
 });
@@ -361,4 +364,21 @@ test('undo and redo change only the selected scene, including an added picture',
   await choose(button(first, 'Add a picture'), 'clock');
   await expect(redo).toHaveCount(0);
   await expect(picture(second, 'clock')).toBeVisible();
+});
+
+test('a picture in an old remix link stays on its own words after the planner changes', async ({ page }) => {
+  const script = 'The Titanic sank on Apr. 15, 1912. Cats purr. It was cold.';
+  // An old copy has two scenes before the cat. The new planner has one.
+  const old = JSON.stringify({ v: 1, t: script, l: 'stickman', s: [[2, 0, 'rocket']] });
+  await page.goto('/editor.html#r=' + deflateRawSync(old).toString('base64url'));
+  await button(page, 'Make your own').click();
+  await useVoice(page, '');
+  await make(page);
+  const cat = page.locator('#scenes li').filter({ hasText: 'Cats purr.' });
+  await expect(button(cat, 'Change the rocket picture')).toBeVisible();
+  await button(page, 'Change the words').click();
+  await idea(page).fill(script + ' Then it warmed up.');
+  await make(page);
+  await expect(page.locator('#scenes li')).toHaveCount(4);
+  await expect(button(cat, 'Change the rocket picture')).toBeVisible();
 });

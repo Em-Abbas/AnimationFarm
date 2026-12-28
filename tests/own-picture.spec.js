@@ -133,6 +133,20 @@ test('the cover image can be saved with a logo in it', async ({ page }) => {
   const file = await (await saved).path();
   expect(fs.statSync(file).size).toBeGreaterThan(10_000);
   await expect(page.locator('#download-status')).toHaveText('Cover image saved to your downloads.');
+  const sheet = page.waitForEvent('download');
+  await page.locator('#storyboard').click();
+  const html = fs.readFileSync(await (await sheet).path(), 'utf8');
+  const visible = await page.evaluate(async (html) => {
+    const img = new Image();
+    img.src = new DOMParser().parseFromString(html, 'text/html').querySelector('img').src;
+    await img.decode();
+    const ctx = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, img.naturalWidth, img.naturalHeight);
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 220 && data[i + 1] < 40 && data[i + 2] > 220) return true;
+    return false;
+  }, html);
+  expect(visible).toBe(true);
 });
 
 // ---------- drawing, without the page around it ----------

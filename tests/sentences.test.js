@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { planScenes } from '../src/modules/plan/index.js';
-import { picturesUsed } from '../src/modules/plan/words.js';
+import { formsOf, picturesUsed } from '../src/modules/plan/words.js';
 
 const read = (path) => JSON.parse(fs.readFileSync(new URL(path, import.meta.url)));
 const pictures = read('../src/modules/pictures/pictures.json');
@@ -62,4 +62,23 @@ test('phrases win over single words, and any form of a word is found', () => {
   assert.deepEqual(picked('And then it was over.'), []);
   assert.deepEqual(picked('The moon is still waiting for your rocket.'), ['moon', 'rocket']);
   assert.deepEqual(picked('We are still waiting.'), ['clock']);
+});
+
+test('es and d are cut only from words that really end that way', () => {
+  assert.deepEqual(picked('Who cares?'), ['heart']);
+  assert.deepEqual(picked('Fine wines get better with age.'), ['glass']);
+  assert.deepEqual(picked('Show the red card.'), []);
+  assert.deepEqual(picked('His beard grew long.'), []);
+  assert.deepEqual(picked('He stares at the sky.'), []);
+  assert.deepEqual(picked('The boxes are full of watches.'), ['package']);
+  assert.deepEqual(picked('Old buses and new trucks.'), ['bus', 'truck']);
+  assert.deepEqual(picked('Running cats.'), ['cat']);
+
+  // The plain form is still found, and the wrong short word is not
+  const pairs = (text) => text.split(', ').map((pair) => pair.split(' '));
+  const plain =
+    'boxes box, watches watch, buses bus, tomatoes tomato, leaves leaf, used use, aged age, running run, cats cat';
+  for (const [word, root] of pairs(plain)) assert.ok(formsOf(word).includes(root), `${word} => ${root}`);
+  const wrong = 'cares car, wines win, stares star, hates hat, card car, beard bear';
+  for (const [word, root] of pairs(wrong)) assert.ok(!formsOf(word).includes(root), `${word} is not ${root}`);
 });

@@ -83,6 +83,13 @@ function paragraphs(script, legacy) {
 }
 
 function sentences(text, legacy = false) {
+  // Inline steps need not end in punctuation. Split a consecutive list before cutting its sentences.
+  if (!legacy && /(?:^|:\s)1[.)]\s/.test(text)) {
+    const parts = text.split(/\s+(?=\d{1,2}[.)]\s)/);
+    const steps = LABEL.test(parts[0]) ? parts : parts.slice(1);
+    if (steps.length > 1 && steps.every((part, i) => parseInt(part, 10) === i + 1))
+      return parts.flatMap((part) => sentences(part));
+  }
   const found = [];
   let from = 0;
   // After an introduction, a second label distinguishes a list from an answer like "How many? 1. Good."

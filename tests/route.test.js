@@ -25,6 +25,7 @@ test('an idea is one sentence that nobody finished, and everything else is a scr
     assert.ok(isIdea({ words }), words);
   for (const words of [
     'The dog ran home.',
+    'Two steps: 1) Wake up 2) Walk',
     'Why? Because.',
     'One line\nAnother line',
     '猫为什么叫。',

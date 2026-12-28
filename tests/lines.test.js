@@ -49,6 +49,11 @@ const cases = {
     'Here are the steps. 1. Check the lifeboats. 2. Watch for ice.',
     ['Here are the steps.', '1. Check the lifeboats.', '2. Watch for ice.'],
   ],
+  'a list following a colon': ['Two steps: 1. Wake up. 2. Walk.', ['Two steps:', '1. Wake up.', '2. Walk.']],
+  'a list without punctuation between steps': [
+    '1. Wake up 2. Drink water 3. Go out.',
+    ['1. Wake up', '2. Drink water', '3. Go out.'],
+  ],
   'a number answering a question': ['How many? 1. Good.', ['How many?', '1.', 'Good.']],
   'long numbered steps without full stops': [
     '1. Put your phone in another room before you go to bed tonight\n2. Read',

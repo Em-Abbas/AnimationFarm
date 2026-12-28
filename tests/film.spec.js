@@ -190,6 +190,42 @@ test('refresh while ImagineArt is working recovers both clips with zero new orde
   expect(new Set(polled.slice(before))).toEqual(new Set(polled.slice(0, before)));
 });
 
+test('refresh keeps paid clip timing without storing the recording', async ({ page }) => {
+  const sent = await pretend(page);
+  await open(page, 'The window opened.');
+  await page.keyboard.press('Escape');
+  await page.locator('#ownfile').setInputFiles('tests/audio/spoken.wav');
+  await expect(page.locator('#voice')).toHaveValue('own');
+  await shoot(page);
+  await expect(page.locator('#save')).toBeVisible();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].body.input.duration).toBeGreaterThan(3);
+
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await page.waitForFunction(() => window.ready);
+    await expect(page.locator('#voice')).toHaveValue('');
+    await page.locator('#make').click();
+    await expect(page.locator('#cost')).toContainText('recover your clips without spending credits');
+    await expect(page.locator('#cost')).toContainText('recording');
+  }
+  const kept = await page.evaluate(() => JSON.stringify({ ...sessionStorage }));
+  expect(kept).not.toMatch(/secret-key|spoken\.wav/);
+  expect(kept.length).toBeLessThan(2000);
+  await page.getByLabel('Your ImagineArt key').fill('secret-key');
+  await create(page);
+  await expect(page.locator('#save')).toBeVisible();
+  expect(sent).toHaveLength(1);
+
+  await page.locator('#again').click();
+  await idea(page).fill('A cat slept.');
+  await create(page);
+  await expect(question(page)).toHaveAttribute('open');
+  await expect(page.locator('#spendtext')).toContainText('15 credits');
+  await press(page, 'No');
+  expect(sent).toHaveLength(1);
+});
+
 test('refresh during submission never sends another paid request for an unconfirmed clip', async ({ page }) => {
   const pending = Promise.withResolvers();
   const sent = await pretend(page, {

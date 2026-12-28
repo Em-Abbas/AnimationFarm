@@ -13,7 +13,12 @@ export function startAiVideo({ box, style, onReady }) {
   const dialog = $('#studio');
   const key = $('#key');
   const retry = $('#retryfilm');
-  const cost = (text) => ($('#cost').textContent = text);
+  const cost = (text) => {
+    const note = box.recording
+      ? 'We kept the timing of your recording. Choose the file again to include the voice, or continue without it. '
+      : '';
+    $('#cost').textContent = note + text;
+  };
   const tooLong = (seconds) => `AI video works up to ${LONGEST} seconds. Your script is about ${Math.round(seconds)}.`;
 
   let asked = 0;
@@ -22,7 +27,7 @@ export function startAiVideo({ box, style, onReady }) {
     retry.hidden = true;
     const mine = ++asked;
     $('#usefilm').disabled = false;
-    if (!box.asIs && reel.isIdea({ words: box.script })) return cost(LATER); // nobody knows its length yet
+    if (!box.asIs && !box.clips && reel.isIdea({ words: box.script })) return cost(LATER); // nobody knows its length yet
     const { duration } = box.board;
     $('#usefilm').disabled = duration > LONGEST;
     if (duration > LONGEST) return cost(tooLong(duration));

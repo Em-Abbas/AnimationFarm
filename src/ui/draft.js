@@ -4,13 +4,22 @@ import * as reel from '../conductor.js';
 export function startDraft({ box, music, voice, resume }) {
   const work = resume && reel.draft();
   if (work) {
-    box.setScript(work.script);
+    box.setScript(work.script, work.recording);
+    if (work.asIs) box.asIs = true;
     if (work.look) box.pick(work.look, work.from);
     music.restore(work.mood);
-    voice.restore(work.voice);
+    voice.restore(work.recording ? '' : work.voice);
   }
   addEventListener('pagehide', () => {
     if (document.body.classList.contains('guest')) return; // somebody else's reel
-    reel.keepDraft({ script: box.script, look: box.look, mood: music.mood, voice: voice.picked, from: box.from });
+    reel.keepDraft({
+      script: box.script,
+      look: box.look,
+      mood: music.mood,
+      voice: voice.picked,
+      from: box.from,
+      asIs: box.asIs,
+      recording: box.filming ? (box.clips?.map(({ audio }) => audio.duration) ?? box.recording) : undefined,
+    });
   });
 }

@@ -18,17 +18,9 @@ import {
   search,
   vocabulary,
 } from './modules/pictures/index.js';
-import {
-  carryPictures,
-  checkBoard,
-  cuePictures,
-  fitLines,
-  LIMITS,
-  linesOf,
-  planScenes,
-  putPicture,
-} from './modules/plan/index.js';
-import { isIdea, route } from './modules/route/index.js';
+import { carryPictures, checkBoard, cuePictures, LIMITS, planScenes, putPicture } from './modules/plan/index.js';
+import { fitLines, isIdea, linesOf } from './modules/plan/lines.js';
+import { route } from './modules/route/index.js';
 import { storyboard } from './modules/save/storyboard.js';
 import { fromLink, toLink } from './modules/share/index.js';
 import { makeMusic, mix, openOwnMusic as openMusic } from './modules/sound/index.js';
@@ -207,7 +199,8 @@ export function makerOf({ pictures = [], renderer }) {
   if (Object.hasOwn(TURN, look ?? '') && canDraw(look)) return look;
   return pictures.includes('generated') ? 'film' : null;
 }
-export const planOf = (work) => route({ ...work, canDraw: ![null, 'film'].includes(makerOf(work.recipe)) });
+export const planOf = (work) =>
+  route({ ...work, idea: isIdea(work), canDraw: ![null, 'film'].includes(makerOf(work.recipe)) });
 // The part of an address that brings words along to the board. The rest of the address says whose style it is.
 export const startLink = ({ look, ...choices }) =>
   makeLink({ ...choices, look: Object.hasOwn(TURN, look) ? look : 'paper', start: true });

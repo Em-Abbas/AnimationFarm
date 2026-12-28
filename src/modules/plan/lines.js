@@ -24,6 +24,18 @@ const isCapital = (c) => /\p{Lu}/u.test(c);
 const isSmall = (c) => /\p{Ll}/u.test(c);
 const hasWords = (text) => /[\p{L}\p{N}]/u.test(text);
 
+// A short, unfinished sentence or a single question is a topic. Keep complete scripts as written.
+export function isIdea({ words }) {
+  const text = words.trim();
+  return (
+    !!text &&
+    !/[\r\n]/.test(text) &&
+    !/[.!…۔।。！]["'”’»)\]]*$/u.test(text) &&
+    text.split(/\s+/).length <= 40 &&
+    sentences(text).length === 1
+  );
+}
+
 export function linesOf(script, legacy = false) {
   const lines = paragraphs(script, legacy)
     .flatMap((text) => sentences(text, legacy))

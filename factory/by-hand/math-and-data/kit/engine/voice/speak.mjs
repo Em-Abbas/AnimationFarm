@@ -107,10 +107,11 @@ export async function speak(dir) {
       sentences.at(-1).push(word);
     }
     // The sentences of "aloud" go with those of "say". When their numbers differ, the scene is read in one piece.
-    let aloud = scene.aloud?.trim().split(/(?<=[.!?…]["”’]?)\s+/);
+    const spoken = scene.aloud?.trim() || undefined;
+    let aloud = spoken?.split(/(?<=[.!?…]["”’]?)\s+/);
     if (aloud && sentences.length && aloud.length !== sentences.length) {
       sentences.splice(0, sentences.length, words);
-      aloud = [scene.aloud];
+      aloud = [spoken];
     }
     for (const [i, sentence] of sentences.entries()) {
       const text = aloud?.[i] ?? sentence.map((w) => w.text).join(' ');

@@ -45,6 +45,13 @@ function speak(t, kit, scene) {
 }
 
 for (const kit of KITS) {
+  test(`${kit}: a blank "aloud" keeps reading the caption sentences`, (t) => {
+    for (const aloud of ['', '   ']) {
+      const answer = speak(t, kit, { say: 'We sold *300*. In 2 days.', aloud });
+      assert.deepEqual(answer, { said: ['We sold 300.', 'In 2 days.'], caption: 'We sold 300. In 2 days.' });
+    }
+  });
+
   test(`${kit}: "aloud" is read in a scene with one sentence`, (t) => {
     const answer = speak(t, kit, { say: 'We sold *300*.', aloud: 'We sold three hundred.' });
     assert.deepEqual(answer, { said: ['We sold three hundred.'], caption: 'We sold 300.' });

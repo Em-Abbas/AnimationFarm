@@ -86,6 +86,56 @@ test(
   },
 );
 
+test(
+  'Mac setup leaves unrelated desktop links alone, even broken ones',
+  { skip: process.platform !== 'darwin' },
+  async (t) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'other links '));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const places = {
+      desktop: path.join(home, 'Desktop'),
+      apps: path.join(home, 'Apps'),
+      dock: path.join(home, 'bar.plist'),
+    };
+    fs.mkdirSync(places.desktop);
+    fs.writeFileSync(places.dock, '<plist version="1.0"><dict><key>persistent-apps</key><array/></dict></plist>');
+    const first = path.join(places.desktop, 'AnimationFarm');
+    const second = first + '.app';
+    const add = () => addShortcuts({ home, places, node: process.execPath, app: path.resolve('.') });
+    fs.symlinkSync('elsewhere', first);
+    await add();
+    assert.equal(fs.readlinkSync(first), 'elsewhere');
+    assert.equal(fs.readlinkSync(second), path.join(places.apps, 'AnimationFarm.app'));
+    await removeShortcuts({ home, places });
+    assert.equal(fs.readlinkSync(first), 'elsewhere');
+    fs.unlinkSync(first);
+    fs.symlinkSync(home, second);
+    await add();
+    const old = path.join(places.desktop, 'CreativeFarmPedia');
+    fs.renameSync(first, old);
+    await add();
+    await removeShortcuts({ home, places, previous: true });
+    assert.equal(fs.lstatSync(old, { throwIfNoEntry: false }), undefined);
+    await removeShortcuts({ home, places });
+    assert.equal(fs.readlinkSync(second), home);
+    assert.deepEqual(fs.readdirSync(places.desktop), ['AnimationFarm.app']);
+
+    fs.symlinkSync('another link', first);
+    await assert.rejects(add(), /already in use/);
+    await removeShortcuts({ home, places });
+    assert.equal(fs.readlinkSync(first), 'another link');
+    assert.equal(fs.readlinkSync(second), home);
+    fs.unlinkSync(first);
+
+    const other = path.join(places.apps, 'AnimationFarm.app');
+    fs.mkdirSync(other);
+    fs.writeFileSync(path.join(other, 'my file'), 'mine');
+    await assert.rejects(add(), /already in use/);
+    await removeShortcuts({ home, places });
+    assert.equal(fs.readFileSync(path.join(other, 'my file'), 'utf8'), 'mine');
+  },
+);
+
 test('both commands bring the same Node.js, and nothing runs when only a part of the file arrives', () => {
   const [sh, ps] = ['sh', 'ps1'].map((end) => fs.readFileSync(`public/install.${end}`, 'utf8'));
   assert.equal(/^NODE=(v22\.\d+\.\d+)$/m.exec(sh)[1], /\$version = '(v[\d.]+)'/.exec(ps)[1]);

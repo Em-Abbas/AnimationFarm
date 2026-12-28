@@ -89,6 +89,13 @@ test('AI clips become one saved reel, and the key is kept nowhere', async ({ pag
     JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie, location.href]),
   );
   expect(kept + logs.join()).not.toContain('secret-key');
+  await page.locator('[data-step="export"]').click();
+  const sheet = page.waitForEvent('download');
+  await page.locator('#storyboard').click();
+  const html = fs.readFileSync(await (await sheet).path(), 'utf8');
+  expect(html.match(/data:image\/jpeg;base64,/g)).toHaveLength(2);
+  expect(html).not.toContain('secret-key');
+  expect(sent.length).toBe(2);
   const download = page.waitForEvent('download');
   await press(page, 'Save video');
   expect(fs.statSync(await (await download).path()).size).toBeGreaterThan(50_000);

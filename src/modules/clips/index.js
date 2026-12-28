@@ -3,7 +3,7 @@
 // planClips  In: shots   Out: unique requests and their existing job IDs
 // makeClips  In: { shots, plan, key, onProgress(0..1), signal }   Out: [Blob]   this can spend credits
 // planShots  In: { lines, title, style }   Out: shots. See shots.js
-// openFilm   In: [Blob]   Out: { frame(shot, t) => Promise<picture>, close() }
+// openFilm   In: [Blob]   Out: { frame(shot, t) => Promise<picture>, fork(), close() }
 // It uses ImagineArt's official SDK. The key is passed in for each call and is never kept or written anywhere.
 import { lengthOf } from './shots.js';
 export { planShots } from './shots.js';
@@ -63,6 +63,16 @@ export async function planClips(shots) {
     }),
   );
 }
+
+export async function filmPrice(shots, signal) {
+  const plan = await planClips(shots);
+  const seconds = plan.filter(({ job }) => job === null).map(({ request }) => request.input.duration);
+  return { ...(await price({ seconds, signal })), plan };
+}
+export const makeFilm = async (shots, options) => ({
+  shots,
+  ...(await openFilm(await makeClips({ ...options, shots }))),
+});
 
 // Our own error with a short code. ImagineArt's error is left behind, because it can hold the request and the key.
 const CODES = { 401: 'KEY_REFUSED', 403: 'KEY_REFUSED', 402: 'NO_CREDITS' };
@@ -146,7 +156,7 @@ export async function makeClips({ shots, plan, key, onProgress = () => {}, signa
 }
 
 // Reads exact frames out of the clips with Mediabunny (MPL-2.0). A shot that ends early holds its last frame.
-export async function openFilm(blobs) {
+export async function openFilm(blobs, forSheet = false) {
   const { ALL_FORMATS, BlobSource, CanvasSink, Input } = await import('mediabunny');
   const reels = await Promise.all(
     blobs.map(async (blob) => {
@@ -159,10 +169,14 @@ export async function openFilm(blobs) {
     }),
   );
   return {
+    // A storyboard can seek independently while the preview is playing. Reuse the local bytes only.
+    fork: () => openFilm(blobs, true),
     async frame(shot, t) {
       const r = reels[shot];
       const at = Math.min(r.from + t, r.to - 0.05);
-      return (await r.sink.getCanvas(at))?.canvas;
+      const picture = (await r.sink.getCanvas(at))?.canvas;
+      if (!picture && forSheet) throw new Error('Could not read the scene’s video.');
+      return picture;
     },
     close: () => reels.forEach((r) => r.input.dispose()),
   };

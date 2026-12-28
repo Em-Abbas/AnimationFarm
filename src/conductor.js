@@ -1,7 +1,7 @@
-// The only file that knows the modules. It calls them in order and hands each one just the data it needs.
-// The page in src/ui/ talks to this file and to nothing else.
+// The page talks to the modules through this file.
 import * as catalog from './modules/catalog/index.js';
-import { makeClips, openFilm, planClips, planShots, price } from './modules/clips/index.js';
+import { planShots } from './modules/clips/index.js';
+export { filmPrice, makeFilm } from './modules/clips/index.js';
 import { canDraw, draw, drawEndLine, drawOver, FPS, H, loadShapes, prepare, sceneAt, W } from './modules/draw/index.js';
 import { captionChanges, captionStyle } from './modules/draw/index.js';
 export { CAPTION_PRESETS } from './modules/draw/index.js';
@@ -28,6 +28,7 @@ import {
   putPicture,
 } from './modules/plan/index.js';
 import { isIdea, route } from './modules/route/index.js';
+import { storyboard } from './modules/save/storyboard.js';
 import { fromLink, toLink } from './modules/share/index.js';
 import { makeMusic, mix, openOwnMusic as openMusic } from './modules/sound/index.js';
 import { timeLines, trimToLimit } from './modules/timing/index.js';
@@ -69,10 +70,7 @@ function withTiming(board, timing) {
 
 const timedScene = (scene) => ({ ...scene, props: cuePictures(scene) });
 
-// script text => { board, seconds }. seconds is the length of the whole script, also when it is too long for one reel.
-// With the storyboard from before, lines that did not change keep their pictures.
-// With the person's own audio, the reel follows that at once, and the answer also has the clips. The audio sets the
-// length, so no line is left out for being slow to read.
+// Keep pictures on unchanged lines. With a recording, the audio sets the length and no line is left out.
 export function makeBoard(script, before, audio) {
   const all = linesOf(script);
   const { duration: seconds, scenes } = timeLines({ lines: all });
@@ -141,8 +139,7 @@ export function readDraft(value) {
   return board && picturesIn(board.scenes).every(hasPicture) ? board : null;
 }
 
-// Only the pictures that the person changed go into the link. The rest follows from the words.
-// A picture of their own stays on their device. The link has the picture that the words give instead.
+// Share picture swaps only. Private pictures stay on the device and revert to the script's choice in links.
 // With start, the link opens the editor instead of playing the reel.
 export function makeLink({ script, look, board, mood, captions, start }) {
   const own = makeBoard(script).board;
@@ -231,16 +228,6 @@ export const shotsOf = (board, { name, look }) =>
     title: board.title,
     style: `${name}. ${look.texture} ${look.light} ${look.motion} ${look.camera}`,
   });
-export async function filmPrice(shots, signal) {
-  const plan = await planClips(shots);
-  const seconds = plan.filter(({ job }) => job === null).map(({ request }) => request.input.duration);
-  return { ...(await price({ seconds, signal })), plan };
-}
-export async function makeFilm(shots, { plan, key, onProgress, signal }) {
-  const film = await openFilm(await makeClips({ shots, plan, key, onProgress, signal }));
-  return { shots, frame: film.frame, close: film.close };
-}
-
 // ---------- sound and saving ----------
 const TURN = {
   toy: 'slide',
@@ -271,6 +258,15 @@ export async function soundtrack(board, look, clips = [], mood = 'auto', track) 
 }
 
 export const soundOf = ({ board, look, clips, mood, track }) => soundtrack(board, look, clips, mood, track?.audio);
+
+export async function saveStoryboard({ board, look, film, signal, onProgress }) {
+  signal.throwIfAborted();
+  const reader = film && { shots: film.shots, ...(await film.fork()) };
+  const drawFrame = reader
+    ? (ctx, time) => drawFilm(ctx, board, reader, time, { captions: false })
+    : (ctx, time) => draw(ctx, board, look, time, { small: true });
+  return storyboard({ board, ...FRAME, drawFrame, signal, onProgress }).finally(() => reader?.close());
+}
 
 // Answers { blob, name }. The name comes from the first words, with plain letters only.
 export async function saveReel({ board, look, clips, mood, track, film, endLine, captions, onProgress, signal }) {

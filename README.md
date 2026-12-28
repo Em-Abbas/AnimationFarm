@@ -86,6 +86,8 @@ You don't choose tools. The style says what its videos need, and the app picks t
 | 3D cartoons, Anime, Cinematic                                        | By ImagineArt, with credits from your account. You see the price first |
 | 3D explainers, Math and data, Motion graphics, Retro 3D              | With the files on their pages, by you or your AI agent                 |
 
+After refreshing the same tab, enter a key from the original ImagineArt account to resume the video. The editor remembers job IDs and the timing of your own narration. Choose your recording again to include its sound. You see a price for any missing clips before ordering them. If a request lost its reply, check ImagineArt history before starting over.
+
 The six animated styles use simple looks of our own in the app, so they come close to a creator's style but don't match it yet. The files on the page of a category go much further.
 
 ### Everything to make it yourself

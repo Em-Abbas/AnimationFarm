@@ -1,6 +1,7 @@
 // The page talks to the modules through this file.
 import * as catalog from './modules/catalog/index.js';
-import { makeClips, openFilm, planShots, price, unmade } from './modules/clips/index.js';
+import { planShots } from './modules/clips/index.js';
+export { filmPrice, makeFilm } from './modules/clips/index.js';
 import { canDraw, draw, drawEndLine, drawOver, FPS, H, loadShapes, prepare, sceneAt, W } from './modules/draw/index.js';
 import { captionChanges, captionStyle } from './modules/draw/index.js';
 export { CAPTION_PRESETS } from './modules/draw/index.js';
@@ -70,16 +71,19 @@ function withTiming(board, timing) {
 const timedScene = (scene) => ({ ...scene, props: cuePictures(scene) });
 
 // Keep pictures on unchanged lines. With a recording, the audio sets the length and no line is left out.
-export function makeBoard(script, before, audio) {
+export function makeBoard(script, before, audio, recording) {
   const all = linesOf(script);
   const { duration: seconds, scenes } = timeLines({ lines: all });
-  const { keep } = audio ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
+  const { keep } = audio || recording ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
   const plan = planScenes({ lines: fitLines(all.slice(0, keep)), vocabulary });
   if (before) plan.scenes = carryPictures({ oldScenes: before.scenes, newScenes: plan.scenes });
   loadPictures(picturesIn(plan.scenes));
   const lines = plan.scenes.map((s) => s.line);
   if (audio) return follow(plan, alignOwnAudio({ audio, lines }));
-  return { board: withTiming(plan, timeLines({ lines })), seconds };
+  // A refreshed recording has no sound. Keep its cuts so the same shots still match the paid jobs.
+  const clips = recording?.map((duration) => ({ joined: true, audio: { duration } }));
+  const timing = timeLines({ lines, clips });
+  return { board: withTiming(plan, timing), seconds: recording ? timing.duration : seconds };
 }
 
 // Reads the storyboard aloud. The new storyboard follows the voice, and the clips go into the sound.
@@ -227,13 +231,6 @@ export const shotsOf = (board, { name, look }) =>
     title: board.title,
     style: `${name}. ${look.texture} ${look.light} ${look.motion} ${look.camera}`,
   });
-// Clips that are finished already cost nothing more.
-export const filmPrice = (shots, signal) => price({ signal, seconds: unmade({ shots }).map((s) => s.seconds) });
-export const makeFilm = async (shots, options) => ({
-  shots,
-  ...(await openFilm(await makeClips({ ...options, shots }))),
-});
-
 // ---------- sound and saving ----------
 const TURN = {
   toy: 'slide',

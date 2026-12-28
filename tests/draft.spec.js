@@ -1,14 +1,32 @@
 // The draft comes back after the tab is closed: the words, the music, a swapped
 // picture, the captions and the closing credit.
 import { expect } from '@playwright/test';
-import { board, idea, openOptions, test, useVoice } from './directory.js';
+import { toLink } from '../src/modules/share/index.js';
+import { board, copies, idea, openOptions, test, useVoice } from './directory.js';
 
 const SCRIPT = 'Coffee has a fake key. It jams the lock.';
-const SAVED = 1200; // ms: 500 ms debounce plus the IndexedDB write
 
-async function openEditor(context) {
+// Wait for the actual committed draft, independently of the tab's own fallback.
+const stored = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('animationfarm-drafts', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const read = db.transaction('drafts').objectStore('drafts').get('active');
+          read.onsuccess = () => resolve(read.result?.draft);
+          read.onerror = () => reject(read.error);
+          db.close();
+        };
+      }),
+  );
+const saved = (page) => expect.poll(() => stored(page));
+
+async function openEditor(context, look = 'Stickman') {
   const page = await context.newPage();
-  await page.goto(board('Paper'));
+  await page.goto(look ? board(look) : '/editor.html');
   await page.waitForFunction(() => window.ready);
   return page;
 }
@@ -19,15 +37,16 @@ async function make(page) {
 }
 
 test('the draft comes back after the tab is closed, with the script and the music', async ({ context }) => {
-  const page = await openEditor(context);
+  const page = await openEditor(context, 'Paper');
   await useVoice(page, '');
   await idea(page).fill(SCRIPT);
   await openOptions(page);
   await page.locator('#music').selectOption('calm');
-  await page.waitForTimeout(SAVED);
+  await saved(page).toMatchObject({ script: SCRIPT, mood: 'calm', look: 'paper', from: { kind: 'category' } });
   await page.close();
 
-  const again = await openEditor(context);
+  const again = await openEditor(context, null);
+  await copies(again, 'Paper');
   await expect(idea(again)).toHaveValue(SCRIPT);
   await expect(again.locator('#music')).toHaveValue('calm');
   await again.close();
@@ -51,7 +70,7 @@ test('the draft keeps a swapped picture after the tab is closed', async ({ conte
     'aria-label',
     `Change the ${name} picture`,
   );
-  await page.waitForTimeout(SAVED);
+  await saved(page).toMatchObject({ swaps: [expect.any(Array)] });
   await page.close();
 
   const again = await openEditor(context);
@@ -74,7 +93,7 @@ test('the draft keeps the captions and the closing credit after the tab is close
   const styles = page.getByRole('group', { name: 'Ready-made caption styles' });
   await styles.getByRole('button', { name: 'Bold yellow', exact: true }).click();
   await page.locator('#endline').uncheck();
-  await page.waitForTimeout(SAVED);
+  await saved(page).toMatchObject({ captions: { colour: 'yellow' }, endLine: false });
   await page.close();
 
   const again = await openEditor(context);
@@ -82,9 +101,7 @@ test('the draft keeps the captions and the closing credit after the tab is close
   await make(again);
   await again.locator('[data-step="export"]').click();
   await expect(again.locator('#captions')).toBeChecked();
-  const values = await again
-    .locator('#caption-style select')
-    .evaluateAll((all) => all.map((el) => el.value));
+  const values = await again.locator('#caption-style select').evaluateAll((all) => all.map((el) => el.value));
   expect(values).toEqual(['top', 'large', 'yellow', 'none', 'normal', 'capitals']);
   await expect(again.locator('#endline')).not.toBeChecked();
   await again.close();
@@ -94,16 +111,131 @@ test('clearing the script clears the draft', async ({ context }) => {
   const page = await openEditor(context);
   await useVoice(page, '');
   await idea(page).fill(SCRIPT);
-  await page.waitForTimeout(SAVED);
+  await saved(page).toMatchObject({ script: SCRIPT });
   await page.close();
 
   const again = await openEditor(context);
   await expect(idea(again)).toHaveValue(SCRIPT);
   await again.locator('#clear').click();
-  await again.waitForTimeout(SAVED);
+  await saved(again).toBeUndefined();
   await again.close();
 
   const third = await openEditor(context);
   await expect(idea(third)).toHaveValue('');
   await third.close();
+});
+
+test('a draft keeps explicit off switches when the style would turn them on', async ({ context }) => {
+  const page = await openEditor(context);
+  await useVoice(page, '');
+  await idea(page).fill(SCRIPT);
+  await make(page);
+  await page.locator('[data-step="export"]').click();
+  await page.locator('#captions').check();
+  await page.locator('#captions').uncheck();
+  await page.locator('#endline').uncheck();
+  await saved(page).toMatchObject({ captions: false, voice: '', endLine: false });
+  await page.close();
+  const again = await openEditor(context);
+  await expect(again.locator('#voice')).toHaveValue('');
+  await make(again);
+  await again.locator('[data-step="export"]').click();
+  await expect(again.locator('#captions')).not.toBeChecked();
+  await expect(again.locator('#endline')).not.toBeChecked();
+});
+
+test('the draft remembers that files are needed without storing the files or keys', async ({ context }) => {
+  const page = await openEditor(context);
+  await idea(page).fill(SCRIPT);
+  await page.locator('#key').evaluate((field) => (field.value = 'secret-key'));
+  await page.locator('#ownfile').setInputFiles('tests/audio/spoken.wav');
+  await expect(page.locator('#voice')).toHaveValue('own');
+  await page.locator('#musicfile').setInputFiles('tests/audio/spoken.wav');
+  await expect(page.locator('#music')).toHaveValue('own');
+  await make(page);
+  await page.locator('#scenes li .pic').first().click();
+  const asked = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Use your own picture', exact: true }).click();
+  await (
+    await asked
+  ).setFiles({
+    name: 'private.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/></svg>',
+    ),
+  });
+  await saved(page).toMatchObject({ voice: 'own', mood: 'own', pictures: true });
+  const kept = JSON.stringify(await stored(page));
+  expect(kept).not.toMatch(/secret-key|private\.svg|spoken\.wav|own-\d|blob:|data:/);
+  expect(kept.length).toBeLessThan(1000);
+  await page.close();
+  const again = await openEditor(context);
+  await expect(again.locator('#draft-note')).toBeVisible();
+  await expect(again.locator('#draft-note')).toContainText(/pictures.*narration.*music/);
+  await expect(again.locator('#voice')).toHaveValue('');
+  await expect(again.locator('#music')).toHaveValue('auto');
+});
+
+test('opening a shared reel does not replace the active draft or clear other storage', async ({ context }) => {
+  const page = await openEditor(context);
+  await page.evaluate(() => localStorage.setItem('unrelated', 'keep'));
+  await idea(page).fill(SCRIPT);
+  await saved(page).toMatchObject({ script: SCRIPT });
+  await page.close();
+  const guest = await context.newPage();
+  const hash = await toLink({ script: 'Other words.', look: 'stickman', swaps: [] });
+  await guest.goto('/editor.html' + hash);
+  await expect(guest.locator('#own')).toBeVisible();
+  await guest.goto('/editor.html');
+  await guest.waitForFunction(() => window.ready);
+  await expect(idea(guest)).toHaveValue(SCRIPT);
+  expect(await guest.evaluate(() => localStorage.getItem('unrelated'))).toBe('keep');
+});
+
+test('a tab can still recover a legacy draft and immediate edits when IndexedDB is unavailable', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
+  await page.goto(board('Paper'));
+  await page.waitForFunction(() => window.ready);
+  await page.evaluate(
+    (script) => sessionStorage.setItem('pedia.draft', JSON.stringify({ script, look: 'paper', mood: 'calm' })),
+    SCRIPT,
+  );
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await expect(idea(page)).toHaveValue(SCRIPT);
+  await expect(page.locator('#music')).toHaveValue('calm');
+  await idea(page).fill('The last edit.');
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await expect(idea(page)).toHaveValue('The last edit.');
+  await page.locator('#clear').click();
+  await page.reload();
+  await page.waitForFunction(() => window.ready);
+  await expect(idea(page)).toHaveValue('');
+});
+
+test('a draft expires after 30 days and a clear in another tab stays cleared', async ({ context }) => {
+  const first = await openEditor(context);
+  await idea(first).fill(SCRIPT);
+  await saved(first).toMatchObject({ script: SCRIPT });
+
+  const next = await openEditor(context);
+  await next.locator('#clear').click();
+  await saved(next).toBeUndefined();
+  await first.reload();
+  await first.waitForFunction(() => window.ready);
+  await expect(idea(first)).toHaveValue('');
+
+  await idea(first).fill(SCRIPT);
+  await saved(first).toMatchObject({ script: SCRIPT });
+  await first.close();
+  const later = Date.now() + 31 * 24 * 60 * 60 * 1000;
+  await next.addInitScript((then) => {
+    Date.now = () => then;
+  }, later);
+  await next.reload();
+  await next.waitForFunction(() => window.ready);
+  await expect(idea(next)).toHaveValue('');
+  await saved(next).toBeUndefined();
 });

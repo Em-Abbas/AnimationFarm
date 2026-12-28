@@ -13,7 +13,7 @@ export function startMusic({ look }) {
   const picker = $('#musicfile');
   const other = $('#othertrack');
   let current;
-  let used = menu.value; // the choice in use. The menu goes back to it when no file is chosen
+  let used; // the choice in use. The menu goes back to it when no file is chosen
   let track; // the person's own: { audio, name }
   let turn = 0;
   let opened = true; // a promise while a file is being opened. It answers whether that worked
@@ -62,10 +62,10 @@ export function startMusic({ look }) {
     opened = true;
     stop();
     explain();
-    document.dispatchEvent(new Event('draftchange'));
+    document.dispatchEvent(new Event('musicchanged'));
   }
   menu.addEventListener('change', () => {
-    if (menu.value !== OWN) return use(menu.value);
+    if (menu.value !== OWN || track) return use(menu.value);
     menu.value = used; // until a file is open, the choice from before stays
     try {
       picker.showPicker();
@@ -101,16 +101,18 @@ export function startMusic({ look }) {
       },
     );
   }
+
   window.addEventListener('pagehide', stop);
   document.addEventListener('visibilitychange', () => document.hidden && stop());
-  use(used);
+  // A browser can restore the menu on reload, but it cannot restore the decoded file.
+  function restore(mood) {
+    const known = [...menu.options].some((option) => option.value === mood) && (mood !== OWN || track);
+    use(known ? mood : 'auto');
+  }
+  restore(menu.value);
   return {
     stop,
-    // A file is gone after the page loads again, so its reel gets the music of the style.
-    restore(mood) {
-      const known = [...menu.options].some((option) => option.value === mood) && (mood !== OWN || track);
-      use(known ? mood : 'auto');
-    },
+    restore,
     get mood() {
       return used;
     },

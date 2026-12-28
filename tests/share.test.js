@@ -66,6 +66,20 @@ test('a link keeps the caption choices, and has nothing extra without them', asy
   assert.equal(await toLink({ ...REEL, captions: undefined }), await toLink(REEL));
 });
 
+test('hiding captions keeps the style field readable by older editors', async () => {
+  const off = { ...REEL, captions: false };
+  const link = await toLink(off);
+  assert.equal(link, await pack({ v: 1, t: REEL.script, l: REEL.look, s: REEL.swaps, h: true }));
+  assert.deepEqual(await fromLink(link), off);
+});
+
+test('a link keeps the closing line off, and older links leave it on', async () => {
+  const link = await toLink({ ...REEL, endLine: false });
+  assert.deepEqual(await fromLink(link), { ...REEL, endLine: false });
+  assert.equal(await toLink({ ...REEL, endLine: true }), await toLink(REEL));
+  assert.equal(await fromLink(await pack({ v: 1, t: 'Hi.', l: 'toy', s: [], e: 'no' })), null);
+});
+
 test('a link with the wrong shape gives nothing', async () => {
   const good = { v: 1, t: 'Hello there.', l: 'toy', s: [] };
   assert.ok(await fromLink(await pack(good)));
@@ -82,6 +96,9 @@ test('a link with the wrong shape gives nothing', async () => {
     { ...good, m: null },
     { ...good, m: 'unknown' },
     { ...good, c: null },
+    { ...good, c: false },
+    { ...good, h: 'true' },
+    { ...good, h: true, c: { size: 'large' } },
     { ...good, c: 'large' },
     { ...good, c: ['large'] },
     { ...good, c: { size: 2 } },

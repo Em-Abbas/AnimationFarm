@@ -1,3 +1,4 @@
+// Saved items and the most recently opened pages stay in this browser.
 const KEYS = { saved: 'pedia.saved', recent: 'pedia.recent' };
 const MOST = { saved: 500, recent: 8 };
 

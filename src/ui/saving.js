@@ -45,10 +45,10 @@ export function startSaving({ what, waiting, say, onStart, onEnd, narrator }) {
       $(part).inert = on;
   }
   function forget() {
+    files.cancelStoryboard();
     file = null;
     share.hidden = true;
     describe();
-    document.dispatchEvent(new Event('draftchange'));
   }
 
   button.addEventListener('click', async () => {
@@ -137,12 +137,20 @@ function download(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-// All three files come from the current preview. Never fetch the voice again or generate a new image.
+// All files come from the current reel. Never fetch the voice again or generate a new image.
 function startFiles(what) {
   const status = $('#download-status');
   const voice = $('#narration');
   const captions = $('#subtitles');
+  const sheet = $('#storyboard');
+  let drawing;
   let session = 0;
+  function cancelStoryboard() {
+    if (!drawing) return;
+    drawing.abort();
+    drawing = undefined;
+    status.textContent = '';
+  }
   function bind(id, label, extension, make) {
     const button = $(id);
     let pending;
@@ -168,10 +176,35 @@ function startFiles(what) {
   bind('#cover', 'Cover image', 'png', () => new Promise((done) => $('#reel').toBlob(done)));
   bind('#subtitles', 'Captions', 'srt', (board) => new Blob([reel.subtitles(board)], { type: 'application/x-subrip' }));
   bind('#narration', 'Voice track', 'wav', reel.narration);
+  sheet.onclick = async () => {
+    if (drawing || sheet.disabled) return;
+    const mine = (drawing = new AbortController());
+    const settings = what();
+    status.textContent = 'Preparing the storyboard…';
+    try {
+      const blob = await reel.saveStoryboard({
+        ...settings,
+        signal: mine.signal,
+        onProgress: (fraction) => {
+          if (drawing === mine) status.textContent = 'Preparing the storyboard, ' + Math.round(fraction * 100) + '%';
+        },
+      });
+      if (drawing !== mine) return;
+      const name = reel.fileName(settings.board.scenes[0].line) + '-storyboard.html';
+      download(new File([blob], name, { type: blob.type }));
+      status.textContent = 'Storyboard saved. Open it in a browser to print or save as PDF.';
+    } catch {
+      if (drawing === mine) status.textContent = 'Could not save the storyboard. Please try again.';
+    } finally {
+      if (drawing === mine) drawing = undefined;
+    }
+  };
   return {
+    cancelStoryboard,
     describe(clips, waiting) {
       voice.hidden = !clips?.length;
       captions.disabled = waiting;
+      sheet.disabled = waiting;
       const timing = waiting
         ? ' Caption timing will be ready with the voice.'
         : clips?.[0]?.joined
@@ -180,6 +213,7 @@ function startFiles(what) {
       $('#download-hint').textContent = 'Drag the slider under the video to choose a cover.' + timing;
     },
     reset() {
+      cancelStoryboard();
       session++;
       status.textContent = '';
     },

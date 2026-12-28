@@ -1,208 +1,80 @@
-// Keeps the whole editor draft across tabs and restarts, and brings it back.
+// Keep the active reel in this browser. Opening somebody else's link never replaces it.
 import * as reel from '../conductor.js';
 import { $ } from './page.js';
 
-const WAIT = 500; // milliseconds after the last change
-const LIVE_KEY = 'pedia.draft.live'; // same-tab sync cache
-const CLEARED_KEY = 'pedia.draft.cleared'; // synchronous guard after Clear
-
-function readLive() {
-  try {
-    const raw = sessionStorage.getItem(LIVE_KEY);
-    if (!raw) return null;
-    sessionStorage.removeItem(LIVE_KEY); // consume so it never lingers
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function writeLive(draft) {
-  try {
-    if (draft && draft.script) {
-      sessionStorage.setItem(LIVE_KEY, JSON.stringify(draft));
-    } else {
-      sessionStorage.removeItem(LIVE_KEY);
+export async function startDraft({ box, music, voice, captions, resume }) {
+  const note = $('#draft-note');
+  const guest = () => document.body.classList.contains('guest') || location.hash.startsWith('#r=');
+  const work = resume && (await reel.draft());
+  // Firefox may have already filled the same words before IndexedDB opens. Restore their settings too.
+  if (work && !guest() && (!box.script || box.script === work.script)) {
+    box.board = reel.draftBoard(work);
+    box.setScript(work.script, work.recording);
+    if (work.asIs) box.asIs = true;
+    if (work.look) box.pick(work.look, work.from);
+    music.restore(work.mood);
+    if (work.captions !== undefined) captions.restore(work.captions);
+    $('#endline').checked = work.endLine;
+    voice.restore(work.recording || work.voice === 'own' ? '' : work.voice);
+    const files = [
+      work.pictures && 'pictures',
+      (work.voice === 'own' || work.recording) && 'narration',
+      work.mood === 'own' && 'music',
+    ].filter(Boolean);
+    if (files.length) {
+      note.textContent =
+        'Draft restored. Choose your own ' + new Intl.ListFormat('en').format(files) + ' again to include them.';
+      note.hidden = false;
     }
-  } catch {
-    // ignore quota/unavailable; IDB path still runs
   }
-}
 
-function dropLive() {
-  try {
-    sessionStorage.removeItem(LIVE_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-function wasCleared() {
-  try {
-    const had = sessionStorage.getItem(CLEARED_KEY) === '1';
-    if (had) sessionStorage.removeItem(CLEARED_KEY);
-    return had;
-  } catch {
-    return false;
-  }
-}
-
-function markCleared() {
-  try {
-    sessionStorage.setItem(CLEARED_KEY, '1');
-  } catch {
-    // ignore
-  }
-}
-
-function clearClearedMark() {
-  try {
-    sessionStorage.removeItem(CLEARED_KEY);
-  } catch {
-    // ignore
-  }
-}
-
-export async function startDraft({ box, music, captions, resume }) {
   let timer;
-  let busy = false;
-  let restoring = false;
-
-  function notice(text) {
-    const heard = $('#heard');
-    if (heard) heard.textContent = text;
-  }
-
-  // Always consume the same-tab live cache and the clear marker.
-  const live = readLive();
-  const cleared = wasCleared();
-
-  if (resume) {
-    if (cleared) {
-      // Reload right after Clear: wipe IDB and do not restore stale data.
-      await reel.clearDraft().catch(() => {});
-    } else {
-      restoring = true;
-      try {
-        let old = live;
-        if (!old) old = await reel.draft();
-        if (!old) old = await reel.takeSessionDraft();
-
-        if (old && old.script) {
-          const { board, dropped } = reel.draftBoard(old);
-          if (board) box.board = board;
-          box.setScript(old.script);
-          if (old.look) box.pick(old.look, old.from);
-          music.restore(old.mood);
-          if (old.captions) captions?.restore?.(old.captions);
-          $('#endline').checked = old.endLine !== false;
-          if (dropped) notice('Your own pictures are not kept in a draft. Choose them again.');
-
-          // If we restored from live cache, make sure IDB has it (tab-close safety).
-          if (old === live) {
-            await reel.keepDraft(old).catch(() => {});
-          }
-        }
-      } finally {
-        dropLive(); // ensure restore-triggered events never leave LIVE_KEY behind
-        setTimeout(() => {
-          restoring = false;
-        }, 0);
-      }
+  let dirty = false;
+  let hadScript = Boolean(box.script);
+  function save() {
+    clearTimeout(timer);
+    if (!dirty || guest()) return;
+    dirty = false;
+    if (!box.script) {
+      if (hadScript) reel.keepDraft(null);
+      hadScript = false;
+      note.hidden = true;
+      return;
     }
-  }
-
-  function snapshot() {
+    hadScript = true;
     const board = box.board;
-    return {
+    reel.keepDraft({
       script: box.script,
       look: box.look,
-      from: box.from,
       mood: music.mood,
-      board,
-      captions: captions?.chosen ?? false,
+      voice: voice.picked,
+      from: box.from,
+      asIs: box.asIs,
+      captions: captions.picked,
       endLine: $('#endline').checked,
-    };
+      recording: box.filming ? (box.clips?.map(({ audio }) => audio.duration) ?? box.recording) : undefined,
+      pictures: reel.hasUploads(board),
+      swaps: reel.swapsOf(box.script, board),
+    });
   }
-
-  function skip() {
-    return (
-      document.body.classList.contains('guest') ||
-      location.hash.startsWith('#r=')
-    );
-  }
-
-  async function save() {
-    if (busy || skip()) return;
-    busy = true;
-    try {
-      const state = snapshot();
-      if (!state.script) {
-        await reel.clearDraft();
-        return;
-      }
-      await reel.keepDraft(reel.draftOf(state));
-    } finally {
-      busy = false;
+  let look = box.look;
+  let source = box.from?.id;
+  function changed(event) {
+    if (guest()) return;
+    if (event?.type === 'stylechosen') {
+      if (look === box.look && source === box.from?.id) return;
+      look = box.look;
+      source = box.from?.id;
     }
-  }
-
-  // Written only while leaving the page; the next load reads and removes it.
-  function stash() {
-    if (skip()) return;
-    try {
-      const state = snapshot();
-      if (state.script) {
-        clearClearedMark();
-        writeLive(reel.draftOf(state));
-      } else {
-        writeLive(null);
-        markCleared();
-      }
-    } catch {
-      // ignore; IDB path still runs
-    }
-  }
-
-  function soon() {
-    if (restoring) return; // ignore events fired by the restore itself
+    dirty = true;
     clearTimeout(timer);
-    if (!skip() && !box.script) {
-      save(); // clear durable IDB immediately; no debounce race on reload
-    } else {
-      timer = setTimeout(save, WAIT);
-    }
+    if (box.script) timer = setTimeout(save, 500);
+    else save();
   }
-
-  document.addEventListener('draftchange', soon);
-  document.addEventListener('stylechosen', soon);
-  $('#script').addEventListener('input', soon);
-  $('#endline').addEventListener('change', soon);
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      clearTimeout(timer);
-      save();
-    } else {
-      // Catch up IDB only; do not touch LIVE_KEY here.
-      clearTimeout(timer);
-      timer = setTimeout(save, WAIT);
-    }
-  });
-
-  addEventListener('pagehide', () => {
-    clearTimeout(timer);
-    stash();
-    save();
-  });
-
-  // bfcache (Back button) returns the document without running startDraft:
-  // consume any leftover LIVE_KEY so leftovers checks stay empty.
-  addEventListener('pageshow', (event) => {
-    if (!event.persisted) return;
-    readLive();
-    wasCleared();
-  });
-
-  await reel.cleanupDrafts();
+  for (const type of ['draftchange', 'stylechosen', 'musicchanged', 'voiceopened'])
+    document.addEventListener(type, changed);
+  $('#script').addEventListener('input', changed);
+  document.addEventListener('visibilitychange', () => document.hidden && save());
+  addEventListener('pagehide', save);
+  if (!resume && box.script) changed();
 }

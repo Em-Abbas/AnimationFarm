@@ -10,7 +10,7 @@ const DEMO = location.protocol === 'file:'; // the one-file demo from vite.demo.
 const OWN = 'own';
 const short = (name) => (name.length > 34 ? `${name.slice(0, 20)}…${name.slice(-12)}` : name);
 
-export function startVoice({ script, onChange, stopMusic }) {
+export function startVoice({ script, onChange, beforeRecord }) {
   const menu = $('#voice');
   const note = $('#voicenote');
   const dialog = $('#voices');
@@ -93,7 +93,7 @@ export function startVoice({ script, onChange, stopMusic }) {
   });
   menu.addEventListener('change', () => {
     touched = true;
-    if (menu.value !== OWN) return use(menu.value);
+    if (menu.value !== OWN || choices.has(OWN)) return use(menu.value); // a recording cannot be picked again as a file
     menu.value = used; // until a file is open, the choice from before stays
     choose();
   });
@@ -105,7 +105,7 @@ export function startVoice({ script, onChange, stopMusic }) {
       script,
       beforeOpen() {
         stopSample();
-        stopMusic();
+        beforeRecord();
       },
       keep(audio) {
         touched = true;

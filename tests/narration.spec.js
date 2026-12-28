@@ -95,3 +95,43 @@ test('silent takes are rejected and a lost device can be retried', async ({ page
   await expect(page.locator('#begin-take')).toBeVisible();
   expect(await page.evaluate(() => window.track.readyState)).toBe('ended');
 });
+
+test('a tap outside the recorder preserves a take and the screen lock ends with recording', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.locks = 0;
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        async request() {
+          window.locks++;
+          return {
+            async release() {
+              window.locks--;
+            },
+          };
+        },
+      },
+    });
+  });
+  await prepare(page);
+  await expect(page.locator('#elapsed')).toHaveText('0:01 / 3:00');
+  await page.mouse.click(2, 2);
+  await expect(page.locator('#pause-take')).toBeVisible();
+  expect(await page.evaluate(() => window.locks)).toBe(1);
+  await page.locator('#end-take').click();
+  await expect(page.locator('#listen-take')).toBeVisible();
+  expect(await page.evaluate(() => window.locks)).toBe(0);
+  await page.mouse.click(2, 2);
+  await page.locator('#keep-take').click();
+  await expect(page.locator('#voice')).toHaveValue('own');
+});
+
+test('a recording is still there after trying another voice', async ({ page }) => {
+  await prepare(page);
+  await expect(page.locator('#elapsed')).toHaveText('0:01 / 3:00');
+  await page.locator('#end-take').click();
+  await page.locator('#keep-take').click();
+  await page.locator('#voice').selectOption('builtin/am_fenrir');
+  await page.locator('#voice').selectOption('own');
+  await expect(page.locator('#voice')).toHaveValue('own');
+  await expect(page.locator('#voicenote')).toHaveText('Your reel uses your recording.');
+});

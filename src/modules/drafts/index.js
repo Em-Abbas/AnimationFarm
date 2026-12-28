@@ -1,174 +1,148 @@
-// Job: keep one editor draft in this browser across tabs and restarts.
-// The draft is local. It is never sent anywhere.
+// One browser-local editor draft. Only the short list of settings below crosses the storage boundary.
 const DB = 'animationfarm-drafts';
 const STORE = 'drafts';
 const KEY = 'active';
 const VERSION = 1;
-const TTL = 30 * 24 * 60 * 60 * 1000; // 30 days
-const OLD_KEY = 'pedia.draft';
+const TTL = 30 * 24 * 60 * 60 * 1000;
+const SESSION = 'pedia.draft';
 
-const isOne = (item) => ['category', 'creator'].includes(item?.kind) && /^[a-z]{2}_[a-z2-7]{26}$/.test(item?.id ?? '');
+const isSource = (item) => ['category', 'creator'].includes(item?.kind) && /^[a-z]{2}_[a-z2-7]{26}$/.test(item.id);
+const name = (value) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value);
+const isSwap = (swap) =>
+  Array.isArray(swap) &&
+  swap.length === 3 &&
+  Number.isInteger(swap[0]) &&
+  swap[0] >= 0 &&
+  swap[0] < 40 &&
+  [0, 1].includes(swap[1]) &&
+  ((name(swap[2]) && !swap[2].startsWith('own-')) || (swap[1] === 1 && swap[2] === null));
 
 export const isDraft = (work) =>
   work?.version === VERSION &&
   typeof work.script === 'string' &&
-  work.script.length > 0 &&
-  (work.look === null || typeof work.look === 'string') &&
+  Boolean(work.script.trim()) &&
+  (work.look === null || name(work.look)) &&
   typeof work.mood === 'string' &&
-  (work.from === null || isOne(work.from)) &&
+  (work.from === null || isSource(work.from)) &&
+  (work.voice === undefined || typeof work.voice === 'string') &&
+  (work.pictures === undefined || typeof work.pictures === 'boolean') &&
+  (work.asIs === undefined || typeof work.asIs === 'boolean') &&
   Array.isArray(work.swaps) &&
-  work.swaps.every(
-    (swap) =>
-      Array.isArray(swap) &&
-      swap.length === 3 &&
-      Number.isInteger(swap[0]) &&
-      Number.isInteger(swap[1]) &&
-      (swap[2] === null || typeof swap[2] === 'string'),
-  ) &&
-  (work.captions === false ||
-    (work.captions !== null && typeof work.captions === 'object' && !Array.isArray(work.captions))) &&
+  work.swaps.length <= 80 &&
+  work.swaps.every(isSwap) &&
+  (work.captions === undefined ||
+    work.captions === false ||
+    (work.captions?.constructor === Object && Object.entries(work.captions).flat().every(name))) &&
+  (work.recording === undefined ||
+    (work.look === 'film' &&
+      Array.isArray(work.recording) &&
+      work.recording.length > 0 &&
+      work.recording.length <= 40 &&
+      work.recording.every((s) => Number.isFinite(s) && s > 0 && s <= 180))) &&
   typeof work.endLine === 'boolean';
 
-export function swapsOf(script, board, { makeBoard, isOwnName }) {
-  const own = makeBoard(script).board;
-  return board.scenes.flatMap((scene, i) => {
-    const original = own.scenes[i];
-    if (original?.line !== scene.line) return [];
-    const changes = scene.props.flatMap(({ icon }, slot) =>
-      original.props[slot]?.icon === icon || isOwnName(icon) ? [] : [[i, slot, icon]],
-    );
-    if (original.props.length > scene.props.length) changes.push([i, 1, null]);
-    return changes;
-  });
-}
-
-export function applySwaps(board, swaps, check, { hasPicture, putPicture, timedScene, loadPictures, picturesIn }) {
-  let dropped = false;
-  for (const [index, slot, icon] of swaps) {
-    if (!board.scenes[index]) continue;
-    if (check && icon !== null && !hasPicture(icon)) dropped = true;
-    else board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
-  }
-  loadPictures(picturesIn(board.scenes));
-  return dropped;
-}
-
-export function draftOf({ script, look, from, board, mood, captions, endLine }, tools) {
+function settings({ script, look, from, mood, voice, recording, asIs, swaps = [], pictures, captions, endLine }) {
   return {
     version: VERSION,
     script,
     look: look ?? null,
-    from: from && from.kind && from.id ? { kind: from.kind, id: from.id } : null,
     mood,
-    swaps: board ? swapsOf(script, board, tools) : [],
-    captions: captions ? (tools.captionStyle(captions) ?? false) : false,
-    endLine: Boolean(endLine),
+    voice,
+    recording,
+    asIs: asIs === true,
+    from: isSource(from) ? { kind: from.kind, id: from.id } : null,
+    swaps,
+    pictures: pictures === true,
+    captions,
+    endLine: endLine !== false,
   };
-}
-
-export function draftBoard(draft, tools) {
-  const { board } = tools.makeBoard(draft.script);
-  return { board, dropped: applySwaps(board, draft.swaps ?? [], true, tools) };
 }
 
 function open() {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') return reject(new Error('no-indexeddb'));
     const request = indexedDB.open(DB, 1);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+    request.onsuccess = () => {
       const db = request.result;
-      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+      db.onversionchange = () => db.close();
+      resolve(db);
     };
-    request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Draft storage is busy'));
   });
 }
 
-function run(mode, work) {
-  return open().then(
-    (db) =>
-      new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode);
-        let result;
-        const request = work(tx.objectStore(STORE));
-        if (request) request.onsuccess = () => (result = request.result);
-        tx.oncomplete = () => {
-          db.close();
-          resolve(result);
-        };
-        tx.onerror = () => {
-          db.close();
-          reject(tx.error);
-        };
-        tx.onabort = () => {
-          db.close();
-          reject(tx.error);
-        };
-      }),
-  );
-}
-
-const fresh = (record) => record && record.version === VERSION && Date.now() - record.updatedAt <= TTL;
-
-export async function read() {
+// Submit saves and clears in order, including a Clear pressed while a save is still in flight.
+let connection;
+async function run(work) {
   try {
-    const record = await run('readonly', (store) => store.get(KEY));
-    if (!record) return null;
-    if (!fresh(record) || !isDraft(record.draft)) {
-      await remove();
-      return null;
-    }
-    return record.draft; // ← return the inner draft, not the wrapper
+    const db = await (connection ??= open());
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      const request = work(tx.objectStore(STORE));
+      tx.oncomplete = () => resolve(request.result ?? null);
+      tx.onabort = () => reject(tx.error);
+    });
   } catch {
-    return null;
+    connection = undefined; // a private window or a full disk must not break the editor
+    return undefined;
   }
 }
 
-export async function write(draft) {
-  if (!isDraft(draft)) return false;
-  const record = { id: KEY, version: VERSION, updatedAt: Date.now(), draft };
+export const fresh = (record, now = Date.now()) =>
+  record?.version === VERSION &&
+  Number.isFinite(record.updatedAt) &&
+  record.updatedAt <= now &&
+  now - record.updatedAt < TTL &&
+  isDraft(record.draft);
+
+export async function keepDraft(work) {
+  const draft = work && settings(work);
+  if (draft && !isDraft(draft)) return;
+  const record = draft && { id: KEY, version: VERSION, updatedAt: Date.now(), draft };
+  // A refresh can happen before IndexedDB commits. A null record means Clear is still to take effect.
+  const snapshot = JSON.stringify(record);
   try {
-    await run('readwrite', (store) => store.put(record));
-    return true;
+    sessionStorage.setItem(SESSION, snapshot);
   } catch {
-    return false;
+    // IndexedDB may still be available.
+  }
+  const saved = await run((store) => (record ? store.put(record) : store.delete(KEY)));
+  // Leave the snapshot for reload only if this write failed or is still pending.
+  try {
+    if (saved !== undefined && sessionStorage.getItem(SESSION) === snapshot) sessionStorage.removeItem(SESSION);
+  } catch {
+    // The tab may have storage disabled.
   }
 }
 
-export async function remove() {
+function takeSession() {
   try {
-    await run('readwrite', (store) => store.delete(KEY));
-    return true;
+    const raw = sessionStorage.getItem(SESSION);
+    if (raw === null) return;
+    sessionStorage.removeItem(SESSION);
+    const record = JSON.parse(raw);
+    if (record === null) return null;
+    if (fresh(record)) return record.draft;
+    // Previous versions saved the words and choices directly in the tab.
+    if (record.version === undefined && isDraft(settings(record))) return settings(record);
   } catch {
-    return false;
+    // Ignore an unreadable snapshot and try the durable draft.
   }
 }
 
-export const cleanup = async () => {
-  await read();
-};
-
-// Old sessionStorage draft from before this change. Read once, then delete.
-export async function takeSessionDraft() {
-  try {
-    const old = JSON.parse(sessionStorage.getItem(OLD_KEY));
-    if (!old || typeof old.script !== 'string' || typeof old.mood !== 'string') {
-      sessionStorage.removeItem(OLD_KEY);
-      return null;
-    }
-    sessionStorage.removeItem(OLD_KEY);
-    const draft = {
-      version: VERSION,
-      script: old.script,
-      look: typeof old.look === 'string' ? old.look : null,
-      from: isOne(old.from) ? { kind: old.from.kind, id: old.from.id } : null,
-      mood: old.mood,
-      swaps: [],
-      captions: false,
-      endLine: true,
+export async function draft() {
+  const live = takeSession();
+  if (live !== undefined) {
+    await keepDraft(live);
+    return live;
+  }
+  const record = await run((store) => {
+    const request = store.get(KEY);
+    request.onsuccess = () => {
+      if (request.result && !fresh(request.result)) store.delete(KEY);
     };
-    return isDraft(draft) ? draft : null;
-  } catch {
-    return null;
-  }
+    return request;
+  });
+  return fresh(record) ? record.draft : null;
 }

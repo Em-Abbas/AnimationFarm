@@ -1,5 +1,5 @@
 // How the captions look: the switch on the export step, the ready-made styles under it and a menu for each part.
-import { CAPTION_PRESETS } from '../conductor.js';
+import { CAPTION_PRESETS, captionStyle } from '../conductor.js';
 import { $, element } from './page.js';
 
 const PARTS = ['position', 'size', 'colour', 'background', 'effect', 'letters'];
@@ -7,6 +7,8 @@ const menu = (part) => $(`#caption-${part}`);
 
 export function startCaptions() {
   let tell;
+  let explicit = false;
+  const toggle = $('#captions');
   const buttons = CAPTION_PRESETS.map(({ label, choice }) =>
     element('button', { onclick: () => (set(choice), tell?.()) }, label),
   );
@@ -34,17 +36,29 @@ export function startCaptions() {
   mark();
   return {
     onChange(listener) {
-      tell = listener;
-      $('#captions').addEventListener('change', tell);
+      tell = () => {
+        explicit = true;
+        listener();
+      };
+      toggle.addEventListener('change', tell);
       for (const part of PARTS) menu(part).addEventListener('change', () => (mark(), tell()));
     },
     // { position, size, colour, background, effect, letters }, or false when the video has no captions
     get chosen() {
-      return $('#captions').checked && read();
+      return toggle.checked && read();
+    },
+    get picked() {
+      return explicit ? this.chosen : undefined;
+    },
+    follow(enabled) {
+      if (!explicit) toggle.checked = enabled;
     },
     restore(choice) {
-      $('#captions').checked = true;
-      set(choice);
+      const style = choice === false ? CAPTION_PRESETS[0].choice : choice && captionStyle(choice);
+      if (!style) return;
+      explicit = true;
+      toggle.checked = choice !== false;
+      set(style);
     },
   };
 }

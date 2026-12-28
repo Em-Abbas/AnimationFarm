@@ -1,13 +1,13 @@
-// The only file that knows the modules. It calls them in order and hands each one just the data it needs.
-// The page in src/ui/ talks to this file and to nothing else.
+// The page talks to the modules through this file.
 import * as catalog from './modules/catalog/index.js';
-import { makeClips, openFilm, planShots, price, unmade } from './modules/clips/index.js';
+import { planShots } from './modules/clips/index.js';
+export { filmPrice, makeFilm } from './modules/clips/index.js';
 import { canDraw, draw, drawEndLine, drawOver, FPS, H, loadShapes, prepare, sceneAt, W } from './modules/draw/index.js';
 import { captionChanges, captionStyle } from './modules/draw/index.js';
-export { CAPTION_PRESETS } from './modules/draw/index.js';
-import { find } from './modules/find/index.js';
-import * as drafts from './modules/drafts/index.js';
-import { isSaved, opened, recent, saved, toggle } from './modules/keep/index.js';
+export { CAPTION_PRESETS, captionStyle } from './modules/draw/index.js';
+export { find } from './modules/find/index.js';
+export { draft, keepDraft } from './modules/drafts/index.js';
+export { isSaved, opened, recent, saved, toggle } from './modules/keep/index.js';
 import {
   addOwnPicture,
   hasPicture,
@@ -29,6 +29,7 @@ import {
   putPicture,
 } from './modules/plan/index.js';
 import { isIdea, route } from './modules/route/index.js';
+import { storyboard } from './modules/save/storyboard.js';
 import { fromLink, toLink } from './modules/share/index.js';
 import { makeMusic, mix, openOwnMusic as openMusic } from './modules/sound/index.js';
 import { timeLines, trimToLimit } from './modules/timing/index.js';
@@ -70,20 +71,20 @@ function withTiming(board, timing) {
 
 const timedScene = (scene) => ({ ...scene, props: cuePictures(scene) });
 
-// script text => { board, seconds }. seconds is the length of the whole script, also when it is too long for one reel.
-// With the storyboard from before, lines that did not change keep their pictures.
-// With the person's own audio, the reel follows that at once, and the answer also has the clips. The audio sets the
-// length, so no line is left out for being slow to read.
-export function makeBoard(script, before, audio) {
+// Keep pictures on unchanged lines. With a recording, the audio sets the length and no line is left out.
+export function makeBoard(script, before, audio, recording) {
   const all = linesOf(script);
   const { duration: seconds, scenes } = timeLines({ lines: all });
-  const { keep } = audio ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
+  const { keep } = audio || recording ? { keep: all.length } : trimToLimit({ scenes, seconds: LIMITS.seconds });
   const plan = planScenes({ lines: fitLines(all.slice(0, keep)), vocabulary });
   if (before) plan.scenes = carryPictures({ oldScenes: before.scenes, newScenes: plan.scenes });
   loadPictures(picturesIn(plan.scenes));
   const lines = plan.scenes.map((s) => s.line);
   if (audio) return follow(plan, alignOwnAudio({ audio, lines }));
-  return { board: withTiming(plan, timeLines({ lines })), seconds };
+  // A refreshed recording has no sound. Keep its cuts so the same shots still match the paid jobs.
+  const clips = recording?.map((duration) => ({ joined: true, audio: { duration } }));
+  const timing = timeLines({ lines, clips });
+  return { board: withTiming(plan, timing), seconds: recording ? timing.duration : seconds };
 }
 
 // Reads the storyboard aloud. The new storyboard follows the voice, and the clips go into the sound.
@@ -142,45 +143,48 @@ export function readDraft(value) {
   return board && picturesIn(board.scenes).every(hasPicture) ? board : null;
 }
 
-// Only the pictures the person changed go into a link or draft; their own stay on their device.
-const draftTools = {
-  makeBoard,
-  isOwnName,
-  hasPicture,
-  putPicture,
-  timedScene,
-  loadPictures,
-  picturesIn,
-  captionStyle,
-};
-
-export function makeLink({ script, look, board, mood, captions, start }) {
-  if (mood === 'own') mood = 'auto'; // their own track stays on their device
-  return toLink({
-    script: script.slice(0, LONGEST_IN_LINK),
-    look,
-    swaps: drafts.swapsOf(script, board, draftTools),
-    mood,
-    captions: captionChanges(captions),
-    start,
+// Drafts and links keep picture changes but never the person's own files.
+export function swapsOf(script, board) {
+  const own = makeBoard(script).board;
+  return board.scenes.flatMap((scene, i) => {
+    const original = own.scenes[i];
+    if (original?.line !== scene.line) return []; // a recording can hold more lines than the link opens
+    const changes = scene.props.flatMap(({ icon }, slot) =>
+      original.props[slot]?.icon === icon || isOwnName(icon) ? [] : [[i, slot, icon]],
+    );
+    if (original.props.length > scene.props.length) changes.push([i, 1, null]);
+    return changes;
   });
 }
+export const hasUploads = (board) => picturesIn(board.scenes).some(isOwnName);
 
-export const draftOf = (work) => drafts.draftOf(work, draftTools);
-export const draftBoard = (draft) => drafts.draftBoard(draft, draftTools);
-
+export function makeLink({ script, look, board, mood, captions, endLine, start }) {
+  const swaps = board ? swapsOf(script, board) : [];
+  if (mood === 'own') mood = 'auto';
+  if (captions) captions = captionChanges(captions) ?? (start ? {} : undefined);
+  return toLink({ script: script.slice(0, LONGEST_IN_LINK), look, swaps, mood, captions, endLine, start });
+}
 const LONGEST_IN_LINK = 12_000; // letters. A reel uses 4,000 at most
 
-// '#r=...' => { script, look, board, mood, captions }, or null when anything in the link is damaged or unknown.
+export function draftBoard({ script, swaps }) {
+  const { board } = makeBoard(script);
+  for (const [index, slot, icon] of swaps)
+    if (board.scenes[index] && (icon === null || hasPicture(icon)))
+      board.scenes[index] = timedScene(putPicture({ scene: board.scenes[index], index, slot, icon }));
+  loadPictures(picturesIn(board.scenes));
+  return board;
+}
+
+// A link can override the look's caption settings. Damaged or unknown links return null.
 export async function openLink(hash) {
   const link = await fromLink(hash);
   if (!link || !Object.hasOwn(TURN, link.look) || !link.swaps.every(([, , name]) => name === null || hasPicture(name)))
     return null;
-  const { script, look, swaps, mood = 'auto' } = link;
-  const captions = captionStyle(link.captions);
-  const { board } = makeBoard(script);
-  drafts.applySwaps(board, swaps, false, draftTools);
-  return captions && checkBoard(board).ok ? { script, look, board, mood, captions } : null;
+  const { script, look, swaps, mood = 'auto', endLine = true } = link;
+  const styled = link.captions !== undefined;
+  const captions = link.captions === false ? false : captionStyle(link.captions);
+  const board = draftBoard({ script, swaps });
+  return captions !== null && checkBoard(board).ok ? { script, look, board, mood, captions, endLine, styled } : null;
 }
 
 // ---------- the directory ----------
@@ -190,25 +194,19 @@ export const openCategory = (id, signal) => catalog.openCategory({ base, id, sig
 export const openCreators = (id, page, signal) => catalog.openCreators({ base, id, page, signal });
 export const openCreator = (id, signal) => catalog.openCreator({ base, id, signal });
 export const { openGuide, openInside } = catalog;
-export { find, isSaved, opened, recent, saved, toggle };
-export const { remove: clearDraft, cleanup: cleanupDrafts, read: draft, write: keepDraft, takeSessionDraft } = drafts;
 
 export const styleOf = async ({ kind, id }) => (await (kind === 'creator' ? openCreator(id) : openCategory(id))).style;
 
+// A recipe or category uses a drawn look, generated film, or has no renderer yet.
 export function makerOf({ pictures = [], renderer }) {
   const look = renderer?.id ?? renderer;
   if (Object.hasOwn(TURN, look ?? '') && canDraw(look)) return look;
   return pictures.includes('generated') ? 'film' : null;
 }
 export const planOf = (work) => route({ ...work, canDraw: ![null, 'film'].includes(makerOf(work.recipe)) });
-export const startLink = ({ script, look }) =>
-  makeLink({
-    script,
-    look: Object.hasOwn(TURN, look) ? look : 'paper',
-    board: makeBoard(script).board,
-    mood: 'auto',
-    start: true,
-  });
+// The part of an address that brings words along to the board. The rest of the address says whose style it is.
+export const startLink = ({ look, ...choices }) =>
+  makeLink({ ...choices, look: Object.hasOwn(TURN, look) ? look : 'paper', start: true });
 
 // ---------- one frame ----------
 const END = 1.5; // seconds that the closing line shows
@@ -236,13 +234,6 @@ export const shotsOf = (board, { name, look }) =>
     title: board.title,
     style: `${name}. ${look.texture} ${look.light} ${look.motion} ${look.camera}`,
   });
-// Clips that are finished already cost nothing more.
-export const filmPrice = (shots, signal) => price({ signal, seconds: unmade({ shots }).map((s) => s.seconds) });
-export async function makeFilm(shots, { key, onProgress, signal }) {
-  const film = await openFilm(await makeClips({ shots, key, onProgress, signal }));
-  return { shots, frame: film.frame, close: film.close };
-}
-
 // ---------- sound and saving ----------
 const TURN = {
   toy: 'slide',
@@ -273,6 +264,15 @@ export async function soundtrack(board, look, clips = [], mood = 'auto', track) 
 }
 
 export const soundOf = ({ board, look, clips, mood, track }) => soundtrack(board, look, clips, mood, track?.audio);
+
+export async function saveStoryboard({ board, look, film, signal, onProgress }) {
+  signal.throwIfAborted();
+  const reader = film && { shots: film.shots, ...(await film.fork()) };
+  const drawFrame = reader
+    ? (ctx, time) => drawFilm(ctx, board, reader, time, { captions: false })
+    : (ctx, time) => draw(ctx, board, look, time, { small: true });
+  return storyboard({ board, ...FRAME, drawFrame, signal, onProgress }).finally(() => reader?.close());
+}
 
 // Answers { blob, name }. The name comes from the first words, with plain letters only.
 export async function saveReel({ board, look, clips, mood, track, film, endLine, captions, onProgress, signal }) {

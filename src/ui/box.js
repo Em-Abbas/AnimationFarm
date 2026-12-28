@@ -25,6 +25,7 @@ export function startBox({ onMake, onChange, audio }) {
   let asIs = false; // true when an idea is read aloud as it is, and nobody writes a script from it
   let board;
   let clips; // only with the person's own audio
+  let recording; // just the line lengths after a refresh, never the audio
   let better; // pictures that the connected AI chose. They are put in once, so a later swap by the person stays
   let timer;
 
@@ -32,7 +33,7 @@ export function startBox({ onMake, onChange, audio }) {
   function refresh() {
     clearTimeout(timer);
     const typed = field.value.trim();
-    const made = reel.makeBoard(typed || BLANK, board, audio());
+    const made = reel.makeBoard(typed || BLANK, board, audio(), recording);
     ({ board, clips } = made);
     if (better && reel.usePictures(board, better)) better = null;
     const counted = typed && (asIs || !reel.isIdea({ words: typed })) ? count(typed, made.seconds) : '';
@@ -40,19 +41,26 @@ export function startBox({ onMake, onChange, audio }) {
     $('#count').textContent = counted;
     $('#clear').hidden = !typed;
     onChange();
-    document.dispatchEvent(new Event('draftchange'));
   }
   function count(typed, seconds) {
     if (seconds > LIMIT) return `This is about ${Math.round(seconds / 60)} minutes. The reel will stop at 3 minutes.`;
     const words = typed.split(/\s+/).length;
     return `${words} ${words === 1 ? 'word' : 'words'}, about ${Math.round(seconds)} seconds`;
   }
-  function setScript(text) {
+  function setScript(text, lengths) {
     field.value = text;
-    asIs = false;
+    recording = lengths;
+    asIs = Boolean(lengths);
     refresh();
+    document.dispatchEvent(new Event('draftchange'));
   }
+  document.addEventListener('voiceopened', () => {
+    if (!recording) return;
+    recording = undefined;
+    refresh();
+  });
   field.addEventListener('input', () => {
+    recording = undefined;
     asIs = false;
     clearTimeout(timer);
     timer = setTimeout(refresh, 250);
@@ -119,12 +127,16 @@ export function startBox({ onMake, onChange, audio }) {
     set asIs(value) {
       asIs = value;
       refresh();
+      document.dispatchEvent(new Event('draftchange'));
     },
     get board() {
       return board;
     },
     get clips() {
       return clips;
+    },
+    get recording() {
+      return recording;
     },
     // A slow voice can shorten the preview. Preserve edits on either side of the cutoff.
     draft(preview) {

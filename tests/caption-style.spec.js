@@ -132,6 +132,22 @@ test('a link shows the same captions, and one without choices follows the look',
   }
 });
 
+test('a link keeps the closing line switched off', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openExport(page);
+  for (const on of [false, true]) {
+    await page.locator('#endline').setChecked(on);
+    await button(page, 'Copy a link to this reel').click();
+    await expect(button(page, 'Link copied')).toBeVisible();
+    const friend = await context.newPage();
+    await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
+    await expect(button(friend, 'Make your own')).toBeVisible();
+    await expect(friend.locator('#endline')).toBeChecked({ checked: on });
+    await friend.close();
+    await expect(button(page, 'Copy a link to this reel')).toBeVisible();
+  }
+});
+
 // ---------- the drawing, without the page around it ----------
 plain.describe('drawing', () => {
   let server;
@@ -236,4 +252,26 @@ plain.describe('drawing', () => {
     });
     expect(same).toEqual([true, false]);
   });
+});
+
+test('a change of look and a shared link keep captions switched off', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openExport(page);
+  await page.locator('#captions').uncheck();
+  await page.locator('[data-step="edit"]').click();
+  const paper = page.locator('#swap').getByRole('button', { name: 'Paper cutouts', exact: true });
+  await paper.press('ArrowRight');
+  await expect(page.locator('#swap').getByRole('button', { name: 'Cartoons', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(paper).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(paper).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-step="export"]').click();
+  await expect(page.locator('#captions')).not.toBeChecked();
+  await button(page, 'Copy a link to this reel').click();
+  await expect(button(page, 'Link copied')).toBeVisible();
+  const friend = await context.newPage();
+  await friend.goto(await page.evaluate(() => navigator.clipboard.readText()));
+  await expect(button(friend, 'Make your own')).toBeVisible();
+  await expect(friend.locator('#captions')).not.toBeChecked();
 });

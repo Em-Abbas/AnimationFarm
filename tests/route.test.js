@@ -1,13 +1,14 @@
 // How a video gets made follows from the style. Nobody chooses a voice, an AI or a tool.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { engine, isIdea, route } from '../src/modules/route/index.js';
+import { isIdea } from '../src/modules/plan/lines.js';
+import { engine, route } from '../src/modules/route/index.js';
 
 const drawn = { pictures: ['drawn'], voice: 'narration', captions: true, music: true };
 const generated = { ...drawn, pictures: ['generated'] };
 const web = { mode: 'api', edition: 'web', canDraw: true, missing: ['browser-ai', 'computer-ai'] };
 const plan = (recipe, words, change) => {
-  const { steps, lacks } = route({ recipe, words, ...web, ...change });
+  const { steps, lacks } = route({ recipe, idea: isIdea({ words }), ...web, ...change });
   return [steps.map(({ name, engine }) => (engine ? `${name}: ${engine}` : name)).join(', '), lacks];
 };
 
@@ -41,6 +42,11 @@ test('an idea is one sentence that nobody finished, and everything else is a scr
 test('a dot after Dr. or U.S. does not make a topic into a script', () => {
   for (const words of [
     'How the U.S. dollar works',
+    'How the U.S. Army trains medics',
+    'Who Capt. Smith was',
+    'Why Apr. 15 matters',
+    'How J.R.R. Tolkien invented languages',
+    'What a Ph.D. student does',
     'Why Dr. Seuss wrote Green Eggs and Ham',
     'Batman vs. Superman',
     'Why Mr. Rogers mattered',
@@ -51,6 +57,10 @@ test('a dot after Dr. or U.S. does not make a topic into a script', () => {
   for (const words of [
     'Cats purr. It heals bones.',
     'Dr. Seuss wrote books. Kids loved them.',
+    'I earned a B. The next term was harder',
+    'I was in the U.S. It was cold',
+    'The dog ran home.The cat slept',
+    'Capt. Smith left. Then the crew followed',
     'It is 5 p.m. Time to go',
     'How the U.S. dollar works.',
     'Batman vs. Superman.',

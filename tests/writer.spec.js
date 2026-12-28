@@ -153,6 +153,17 @@ test('somebody’s own words can be read as they are, and a whole script is neve
   expect(outside).toEqual([]);
 });
 
+test('the editor only suggests a writer for the topic, keeping a letter grade in a script', async ({ page }) => {
+  await start(page, { path: board('Stickman'), text: 'How the U.S. Army trains medics' });
+  await expect(page.locator('#plan')).toContainText('write the script');
+  const script = 'I earned a B. The next term was harder';
+  await idea(page).fill(script);
+  await expect(page.locator('#plan')).not.toContainText('write the script');
+  await create(page);
+  await made(page);
+  await expect(page.locator('#scenes .line')).toHaveText(['I earned a B.', 'The next term was harder']);
+});
+
 test('the AI in the browser writes without asking anything', async ({ page }) => {
   await page.addInitScript((text) => {
     window.LanguageModel = {

@@ -60,6 +60,13 @@ test('the parts of one recording follow each other without a gap', () => {
   for (const i of [1, 2]) assert.ok(Math.abs(scenes[i].start - scenes[i - 1].start - scenes[i - 1].dur) < 1e-9);
 });
 
+test('rebuilding from line lengths keeps a four-second clip from rounding up to five', () => {
+  const clips = [3.85, 4].map((duration) => ({ ...clip(duration), joined: true }));
+  const { scenes } = timeLines({ lines: ['Go', 'The dog ran.'], clips });
+  assert.equal(scenes[0].dur, 4);
+  assert.equal(scenes[1].start, 4);
+});
+
 test('lines after the end of a recording are shown at the usual speed', () => {
   const lines = ['One.', 'Two words.', 'Three more words.'];
   const { scenes } = timeLines({ lines, clips: [{ ...clip(2, []), joined: true }] });

@@ -17,6 +17,43 @@ const cases = {
     'The U.S. is big. I was in the U.S. It was cold.',
     ['The U.S. is big.', 'I was in the U.S.', 'It was cold.'],
   ],
+  'the U.S. in a name': [
+    'The U.S. Army came. The U.K. Government stayed. We left the U.S. Everyone was cold.',
+    ['The U.S. Army came.', 'The U.K. Government stayed.', 'We left the U.S.', 'Everyone was cold.'],
+  ],
+  dates: [
+    'The Titanic sank on Apr. 15, 1912. It left in Apr. Few lived.',
+    ['The Titanic sank on Apr. 15, 1912.', 'It left in Apr.', 'Few lived.'],
+  ],
+  'days after a time': [
+    'It opens at 9 a.m. Monday. Get up at 5 a.m. Drink water.',
+    ['It opens at 9 a.m. Monday.', 'Get up at 5 a.m.', 'Drink water.'],
+  ],
+  ranks: ['Capt. Smith met Lt. Col. Sanders. They ate.', ['Capt. Smith met Lt. Col. Sanders.', 'They ate.']],
+  'initials without spaces': [
+    'J.R.R. Tolkien met C.S. Lewis. They wrote.',
+    ['J.R.R. Tolkien met C.S. Lewis.', 'They wrote.'],
+  ],
+  'a letter that ends a sentence': ['Take vitamin C. It helps.', ['Take vitamin C.', 'It helps.']],
+  degrees: [
+    'A Ph.D. student found it. He got his Ph.D. Then he quit.',
+    ['A Ph.D. student found it.', 'He got his Ph.D.', 'Then he quit.'],
+  ],
+  measures: ['Add 2 tbsp. sugar and 5 lb. 3 oz. flour. Mix.', ['Add 2 tbsp. sugar and 5 lb. 3 oz. flour.', 'Mix.']],
+  'numbered steps': ['1. Wake up.\n2. Drink water\n3. Go out.', ['1. Wake up.', '2. Drink water', '3. Go out.']],
+  'numbered steps in one line': [
+    '1. Wake up. 2. Drink water. How many? 5. Good.',
+    ['1. Wake up.', '2. Drink water.', 'How many?', '5.', 'Good.'],
+  ],
+  'steps after an introduction': [
+    'Here are the steps. 1. Check the lifeboats. 2. Watch for ice.',
+    ['Here are the steps.', '1. Check the lifeboats.', '2. Watch for ice.'],
+  ],
+  'a number answering a question': ['How many? 1. Good.', ['How many?', '1.', 'Good.']],
+  'long numbered steps without full stops': [
+    '1. Put your phone in another room before you go to bed tonight\n2. Read',
+    ['1. Put your phone in another room before you go to bed tonight', '2. Read'],
+  ],
   'quotes stay whole': ['"Go home." She left. "Really?" he asked.', ['"Go home."', 'She left.', '"Really?" he asked.']],
   'a pause inside a sentence': ['And then... nothing. The end.', ['And then... nothing.', 'The end.']],
   Urdu: ['چائے کیوں؟ یہ اچھی ہے۔ ہاں۔', ['چائے کیوں؟', 'یہ اچھی ہے۔', 'ہاں۔']],
@@ -32,6 +69,23 @@ const cases = {
 };
 for (const [name, [script, lines]] of Object.entries(cases))
   test(`cutting a script into lines: ${name}`, () => assert.deepEqual(linesOf(script), lines));
+
+test('older links can still use the cuts their picture numbers refer to', () => {
+  const script = 'Apr. 15. Capt. Smith. The U.S. Army. 1. Wake up. 2. Go.';
+  assert.deepEqual(linesOf(script, true), [
+    'Apr.',
+    '15.',
+    'Capt.',
+    'Smith.',
+    'The U.S.',
+    'Army.',
+    '1.',
+    'Wake up.',
+    '2.',
+    'Go.',
+  ]);
+  assert.deepEqual(linesOf(script), ['Apr. 15.', 'Capt. Smith.', 'The U.S. Army.', '1. Wake up.', '2. Go.']);
+});
 
 test('many short lines are joined so that none is lost', () => {
   const lines = Array.from({ length: 60 }, (_, i) => `Line ${i}.`);

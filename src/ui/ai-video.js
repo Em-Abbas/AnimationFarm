@@ -13,7 +13,12 @@ export function startAiVideo({ box, style, onReady }) {
   const dialog = $('#studio');
   const key = $('#key');
   const retry = $('#retryfilm');
-  const cost = (text) => ($('#cost').textContent = text);
+  const cost = (text) => {
+    const note = box.recording
+      ? 'We kept the timing of your recording. Choose the file again to include the voice, or continue without it. '
+      : '';
+    $('#cost').textContent = note + text;
+  };
   const tooLong = (seconds) => `AI video works up to ${LONGEST} seconds. Your script is about ${Math.round(seconds)}.`;
 
   let asked = 0;
@@ -22,7 +27,7 @@ export function startAiVideo({ box, style, onReady }) {
     retry.hidden = true;
     const mine = ++asked;
     $('#usefilm').disabled = false;
-    if (!box.asIs && reel.isIdea({ words: box.script })) return cost(LATER); // nobody knows its length yet
+    if (!box.asIs && !box.clips && reel.isIdea({ words: box.script })) return cost(LATER); // nobody knows its length yet
     const { duration } = box.board;
     $('#usefilm').disabled = duration > LONGEST;
     if (duration > LONGEST) return cost(tooLong(duration));
@@ -32,10 +37,13 @@ export function startAiVideo({ box, style, onReady }) {
       const { credits, dollars } = await reel.filmPrice(shots);
       if (mine !== asked) return;
       cost(
-        `This reel costs about ${credits} credits, or $${dollars.toFixed(2)}, for ${shots.length} clips. You see the final price before anything is spent.`,
+        credits === 0
+          ? 'Enter a key from the original account to recover your clips without spending credits.'
+          : `New clips cost about ${credits} credits, or $${dollars.toFixed(2)}. You see the final price before anything is spent.`,
       );
-    } catch {
-      if (mine === asked) cost('The price did not load. Check it on imagine.art before you continue.');
+    } catch (error) {
+      if (mine === asked)
+        cost(wordsFor(error) ?? 'The price did not load. Check it on imagine.art before you continue.');
     }
   }
   function open(message, canRetry = false) {
@@ -72,7 +80,8 @@ export function startAiVideo({ box, style, onReady }) {
     check(made); // again, because a voice can be slower than the first guess
     const shots = reel.shotsOf(made, await style());
     say('Checking the price');
-    const price = await reel.filmPrice(shots, signal).catch(() => {
+    const price = await reel.filmPrice(shots, signal).catch((error) => {
+      if (wordsFor(error)) throw error;
       throw Object.assign(new Error('Missing price'), {
         say: 'The price did not load. Check your connection and try again.',
       });
@@ -80,12 +89,17 @@ export function startAiVideo({ box, style, onReady }) {
     signal.throwIfAborted();
     if (price.credits > 0 && !(await mayWeSpend(price))) return null;
     signal.throwIfAborted();
-    say('ImagineArt is making your clips. This can take a few minutes.');
+    say(
+      price.plan.some((clip) => clip.job)
+        ? 'Picking up your clips from ImagineArt.'
+        : 'ImagineArt is making your clips. This can take a few minutes.',
+    );
     addEventListener('beforeunload', warn);
     shooting = true;
     $('#stop').hidden = false;
     try {
       return await reel.makeFilm(shots, {
+        plan: price.plan,
         key: key.value.trim(),
         signal,
         onProgress: (k) => say(`Clips ready: ${Math.round(k * shots.length)} of ${shots.length}`),
@@ -108,6 +122,7 @@ export function startAiVideo({ box, style, onReady }) {
       return shooting;
     },
     // Opens the dialog again and says what went wrong.
-    explain: (error) => open(error.say ?? wordsFor(error, 'FILM_FAILED'), !error.say),
+    explain: (error) =>
+      open(error.say ?? wordsFor(error, 'FILM_FAILED'), !error.say && error.code !== 'FILM_UNCERTAIN'),
   };
 }

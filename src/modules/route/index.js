@@ -1,8 +1,7 @@
 // Job: decide how a video gets made, so that nobody has to choose a voice, an AI or a tool.
-// isIdea   In: { words }   Out: true when they only say what the video is about, and somebody still has to write it
-// route    In: { recipe, words, asIs, mode, edition, canDraw, signedIn: [engine ids], missing: [engine ids] }
+// route    In: { recipe, idea, asIs, mode, edition, canDraw, signedIn: [engine ids], missing: [engine ids] }
 //          Out: { steps: [{ name, engine }], lacks }
-//          recipe is the part of a style that says how its videos are made. mode is api, local or hybrid, and edition is
+//          idea says the words need a script. recipe is how a style is made. mode is api, local or hybrid, and edition is
 //          web or desktop. asIs uses the words exactly as they are. missing are engines that don't work on this device.
 //          lacks is the first step that nothing can do, or null. Then the steps are not worth starting.
 // engine   In: an id   Out: what we know about that service or model. See schemas/engine.schema.json
@@ -16,28 +15,6 @@ const SIGN_IN = ['none', 'oauth', 'key']; // the least work for the person comes
 
 export const engine = (id) => ENGINES.find((one) => one.id === id);
 
-const LONGEST_IDEA = 40; // words
-// A dot after these words rarely ends a sentence, as in "Why Dr. Seuss wrote books" or "the U.S. dollar".
-// plan/lines.js knows the same words, but a module can't import another one.
-const NEVER_LAST = new Set('mr mrs ms dr prof st mt gen sen rep vs fig approx e.g i.e'.split(' '));
-const RARELY_LAST = new Set('etc a.m p.m u.s u.k u.n inc ltd co jr sr'.split(' ')); // only before a capital letter
-const isCapital = (c) => /\p{Lu}/u.test(c);
-function endsHere(word, after) {
-  if (NEVER_LAST.has(word.toLowerCase())) return false;
-  if (RARELY_LAST.has(word.toLowerCase())) return isCapital(after);
-  return !(isCapital(word) && word.length === 1 && word !== 'I' && isCapital(after)); // "J. K. Rowling"
-}
-
-export function isIdea({ words }) {
-  const text = words.trim();
-  // The words that matter are short. Looking further back would make a very long word slow.
-  const dots = text.replace(/([^\s("'“‘]{1,20})\.(?=\s+(\S))/gu, (all, word, after) =>
-    endsHere(word, after) ? all : word,
-  );
-  const sentences = dots.split(/[.!?…۔؟।。！？]+(?:\s+|$)|\n+/).filter(Boolean);
-  return sentences.length === 1 && !/[.!…۔।。！]["”’)]*$/.test(text) && text.split(/\s+/).length <= LONGEST_IDEA;
-}
-
 const MODES = {
   api: ({ editions }) => editions.includes('web'), // whatever a website can use, so nothing has to be installed
   local: ({ where }) => where === 'device',
@@ -50,9 +27,9 @@ function choose({ name, mode, edition, signedIn, missing }) {
     .sort((a, b) => work(a) - work(b))[0]?.id;
 }
 
-export function route({ recipe, words, asIs, mode, edition, canDraw, signedIn = [], missing = [] }) {
+export function route({ recipe, idea, asIs, mode, edition, canDraw, signedIn = [], missing = [] }) {
   const wanted = new Set(recipe.pictures.flatMap((kind) => PICTURES[kind]));
-  if (!asIs && isIdea({ words })) wanted.add('write');
+  if (idea && !asIs) wanted.add('write');
   if (recipe.voice !== 'none') wanted.add('speak');
   wanted.add('sound').add('save');
   const steps = ORDER.filter((name) => wanted.has(name)).map((name) =>

@@ -24,9 +24,7 @@ export function startResult({ box, voice, video, music, captions, writer }) {
   let selection = 0;
 
   const player = makePlayer({
-    onSound() {
-      if ($('#say').textContent === MUTED) say(READY);
-    },
+    onSound: () => $('#say').textContent === MUTED && say(READY),
   });
   const scenes = startScenes({
     onJump: (i) => play(board.scenes[i].start),
@@ -249,6 +247,7 @@ export function startResult({ box, voice, video, music, captions, writer }) {
     const { signal } = job;
     await reel.setPicture(board, scene, edit);
     if (signal.aborted || scene >= board.scenes.length) return;
+    box.board = box.draft(board);
     scenes.fill({ board, pictures: true, focus: [scene, edit.slot] });
     changed();
     await sound();
@@ -260,6 +259,7 @@ export function startResult({ box, voice, video, music, captions, writer }) {
   function changed() {
     timeline.refresh();
     saving.forget();
+    document.dispatchEvent(new Event('draftchange'));
     if (!film) updateLink({ ...what(), script: box.script, board: box.draft(board) });
   }
 
@@ -292,6 +292,7 @@ export function startResult({ box, voice, video, music, captions, writer }) {
       if (!shared) return false;
       music.restore(shared.mood);
       captions.restore(shared.captions);
+      $('#endline').checked = shared.endLine;
       begin();
       box.setScript(shared.script);
       ({ board, look } = shared);

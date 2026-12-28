@@ -33,7 +33,7 @@ function systemHere() {
   return /linux/i.test(name) && !/android/i.test(navigator.userAgent) ? 'linux' : 'mac';
 }
 
-export function startDesktop({ box, source, music, voice }) {
+export function startDesktop({ box, source, music, voice, captions }) {
   if (!PAGES) return;
   const button = $('#copyall');
   function show(id) {
@@ -68,7 +68,13 @@ export function startDesktop({ box, source, music, voice }) {
     const picked = voice.picked;
     if (picked === '' || picked?.startsWith('builtin/')) target.searchParams.set('voice', picked);
     target.port = port.value;
-    target.hash = await reel.startLink({ script, look, mood: music.mood });
+    target.hash = await reel.startLink({
+      script,
+      look,
+      mood: music.mood,
+      captions: captions.picked,
+      endLine: $('#endline').checked,
+    });
     link.href = target.href;
     openDialog($('#desktop'));
   };

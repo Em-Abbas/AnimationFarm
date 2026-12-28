@@ -2,16 +2,44 @@
 const LONGEST = 240; // letters in one scene. More would leave the same picture up for too long
 const MOST_LINES = 40;
 const MOST_LETTERS = 4000;
-const NEVER_LAST = new Set('mr mrs ms dr prof st mt gen sen rep vs fig approx e.g i.e'.split(' '));
-const RARELY_LAST = new Set('etc a.m p.m u.s u.k u.n inc ltd co jr sr'.split(' ')); // only before a capital letter
+const set = (words) => new Set(words.split(' '));
+// Links and film drafts made before the new cuts refer to scenes by position.
+const OLD_TITLES = set('mr mrs ms dr prof st mt gen sen rep vs fig approx e.g i.e');
+const OLD_SHORT = set('etc a.m p.m u.s u.k u.n inc ltd co jr sr');
+const TITLES = set('capt sgt lt col maj cpl pvt cmdr rev gov messrs');
+// These end a sentence only before a capital letter.
+const RARELY_LAST = set('u.s.a d.c b.c a.d l.a ph.d m.d tbsp tsp oz lb lbs ft hr hrs');
+const BEFORE_NUMBER = set('no jan feb mar apr jun jul aug sep sept oct nov dec p pp ch vol ca est'); // "Jan. 5"
+// "The U.S. Army", but not "I was in the U.S. It was cold."
+const COUNTRY = set('u.s u.k u.n');
+const OF_A_COUNTRY =
+  /^(Army|Navy|Air Force|Marines?|Coast Guard|Government|Congress|Senate|House of|President|Supreme Court|Constitution|Capitol|Treasury|Department|Embassy|Census|Secretary|Security Council|General Assembly|Parliament|Prime Minister)\b/;
+const DAY = /^((Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?|[ECMP][SD]?T|GMT|UTC)\b/; // "at 9 a.m. Monday"
+const STARTER =
+  /^(The|It|He|She|They|We|I|You|This|That|These|Those|There|But|And|So|Then|His|Her|My|Our|Your)(?=[\s'’,])/;
+const LABEL = /^\d{1,2}[.)]\s/; // the number in front of a step in a list
 const END = /[.!?…۔؟।。！？]+["'”’»)\]]*/gu;
 
 const isCapital = (c) => /\p{Lu}/u.test(c);
 const isSmall = (c) => /\p{Ll}/u.test(c);
 const hasWords = (text) => /[\p{L}\p{N}]/u.test(text);
 
-export function linesOf(script) {
-  const lines = paragraphs(script).flatMap(sentences).flatMap(shorten);
+// A short, unfinished sentence or a single question is a topic. Keep complete scripts as written.
+export function isIdea({ words }) {
+  const text = words.trim();
+  return (
+    !!text &&
+    !/[\r\n]/.test(text) &&
+    !/[.!…۔।。！]["'”’»)\]]*$/u.test(text) &&
+    text.split(/\s+/).length <= 40 &&
+    sentences(text).length === 1
+  );
+}
+
+export function linesOf(script, legacy = false) {
+  const lines = paragraphs(script, legacy)
+    .flatMap((text) => sentences(text, legacy))
+    .flatMap(shorten);
   return lines.length ? lines : [script.trim() || 'Hello'];
 }
 
@@ -39,11 +67,14 @@ export function fitLines(lines) {
 
 // An empty line always ends a sentence. A single line break does when the line was short and the next one starts fresh,
 // as in a list. Text that was only wrapped to fit a page is put back together.
-function paragraphs(script) {
+function paragraphs(script, legacy) {
   const parts = [''];
   let before = '';
+  let listed = false;
   for (const line of script.split(/\r\n?|\n/).map((l) => l.replace(/\s+/g, ' ').trim())) {
-    const fresh = !line || !before || (before.length < 60 && !isSmall(line[0]));
+    listed ||= /^1[.)]\s/.test(line);
+    const step = !legacy && listed && LABEL.test(line);
+    const fresh = !line || !before || step || (before.length < 60 && !isSmall(line[0]));
     if (fresh) parts.push(line);
     else parts[parts.length - 1] += ` ${line}`;
     before = line;
@@ -51,12 +82,19 @@ function paragraphs(script) {
   return parts.filter(Boolean);
 }
 
-function sentences(text) {
+function sentences(text, legacy = false) {
   const found = [];
   let from = 0;
+  // After an introduction, a second label distinguishes a list from an answer like "How many? 1. Good."
+  let step = /\s2\.\s/.test(text) ? 0 : undefined;
   for (const match of text.matchAll(END)) {
     const to = match.index + match[0].length;
-    if (!endsHere(text, match, to)) continue;
+    const number = match[0] === '.' && match.index - from < 4 && LABEL.test(text.slice(from, to + 1).trimStart());
+    if (!legacy && number && (!from || parseInt(text.slice(from), 10) === step + 1)) {
+      step = parseInt(text.slice(from), 10);
+      continue;
+    }
+    if (!endsHere(text, match, to, legacy)) continue;
     found.push(text.slice(from, to).trim());
     from = to;
   }
@@ -69,20 +107,34 @@ function sentences(text) {
   }, []);
 }
 
-function endsHere(text, match, to) {
+function endsHere(text, match, to, legacy) {
   const [mark] = match;
-  const after = text.slice(to).trimStart()[0];
+  const rest = text.slice(to).trimStart();
+  const after = rest[0];
   if (after === undefined) return true;
   if (/[۔؟।。！？]/u.test(mark)) return true;
-  if (!/\s/.test(text[to])) return isCapital(after) && isSmall(text[match.index - 1] ?? ''); // "home.The", not "3.5" or "site.com"
+  // "home.The", not "3.5", "site.com" or "Ph.D."
+  if (!/\s/.test(text[to]))
+    return isCapital(after) && isSmall(text[match.index - 1] ?? '') && (legacy || rest[1] !== '.');
   if (isSmall(after) && (/["'”’»)\]]$/u.test(mark) || /^(\.{2,}|…)/.test(mark))) return false; // "Really?" she asked.
   if (mark !== '.') return true;
   // The words that matter are short. Looking further back would make a very long word take minutes.
   const word = text.slice(Math.max(0, match.index - 20), match.index).match(/[^\s("'“‘]*$/u)[0];
-  if (NEVER_LAST.has(word.toLowerCase())) return false;
-  if (RARELY_LAST.has(word.toLowerCase())) return isCapital(after);
-  if (word.toLowerCase() === 'no') return !/\d/.test(after); // "No. 5"
-  return !(isCapital(word) && word.length === 1 && word !== 'I' && isCapital(after)); // "J. K. Rowling"
+  const short = word.toLowerCase();
+  if (OLD_TITLES.has(short)) return false;
+  if (legacy) {
+    if (OLD_SHORT.has(short)) return isCapital(after);
+    if (short === 'no') return !/\d/.test(after);
+    return !(isCapital(word) && word.length === 1 && word !== 'I' && isCapital(after));
+  }
+  if (TITLES.has(short)) return false;
+  if (BEFORE_NUMBER.has(short)) return !/\d/.test(after);
+  if (COUNTRY.has(short) && OF_A_COUNTRY.test(rest)) return false;
+  if (/^[ap]\.m$/.test(short) && DAY.test(rest)) return false;
+  if (OLD_SHORT.has(short) || RARELY_LAST.has(short)) return isCapital(after);
+  // "J. K. Rowling" and "J.R.R. Tolkien", but not "Take vitamin C. It helps."
+  const initials = /^(\p{Lu}\.)*\p{Lu}$/u.test(word) && word !== 'I';
+  return !(initials && isCapital(after) && !STARTER.test(rest));
 }
 
 // Cuts at a comma when there is one, then at a space, then anywhere.

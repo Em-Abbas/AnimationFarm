@@ -313,7 +313,7 @@ src/
 
 ## What today's app is missing
 
-- **No real account was used yet.** OpenRouter, DeepSeek and ImagineArt all accept calls from a static page: we checked the browser permission step on 23 December 2026. A real sign-in and a paid clip still need testing. The list of allowed addresses in [editor.html](../editor.html) should come from `hosts` in [engines.json](../src/modules/route/engines.json).
+- **No real account was used yet.** OpenRouter, DeepSeek and ImagineArt all accept calls from a static page: we checked the browser permission step on 23 December 2026. A real sign-in and a paid clip still need testing.
 - **The writer on the computer is small.** It writes a good script in seconds, but it gets facts wrong. The board asks people to check them. It doesn't run on Macs with an Intel chip.
 - **ImagineArt has no sign-in button.** The app takes a pasted key. One-click sign-in needs an OAuth flow for public websites from the ImagineArt team.
 - **Some engines don't exist yet.** There's none for images, for speech through an API, or for video on the person's own computer. Until then, `stills` can't run, and `generated` works only with ImagineArt.

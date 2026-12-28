@@ -46,7 +46,7 @@
     "editions": ["web", "desktop"],
     "sign_in": "key",
     "cost": "paid",
-    "hosts": ["https://api.imagine.art"],
+    "hosts": ["https://api.imagine.art", "https://asset.imagine.art"],
     "needs": {}
   },
   {

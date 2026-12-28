@@ -33,7 +33,7 @@ export async function startDraft({ box, music, voice, captions, resume }) {
   let hadScript = Boolean(box.script);
   function save() {
     clearTimeout(timer);
-    if (!dirty || guest()) return;
+    if (!dirty) return;
     dirty = false;
     if (!box.script) {
       if (hadScript) reel.keepDraft(null);
@@ -76,5 +76,7 @@ export async function startDraft({ box, music, voice, captions, resume }) {
   $('#script').addEventListener('input', changed);
   document.addEventListener('visibilitychange', () => document.hidden && save());
   addEventListener('pagehide', save);
+  // A pasted link in this tab can replace the words before the save timer fires. Save before openLink runs.
+  addEventListener('hashchange', save);
   if (!resume && box.script) changed();
 }

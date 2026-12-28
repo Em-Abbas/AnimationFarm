@@ -78,15 +78,18 @@ async function openStart() {
 }
 async function openLink() {
   if (isStart()) return openStart();
-  if (isLink() && (await result.openLink(location.hash))) return;
+  if (isLink()) {
+    if (await result.openLink(location.hash)) return;
+    history.replaceState(null, '', location.pathname + location.search); // a broken link is a normal editor
+  }
   if (document.body.dataset.state === 'making') show('write');
 }
 const FONTS = ['90px "Patrick Hand"', '800 90px Gabarito', '60px Silkscreen']; // the reels draw with these
 await Promise.allSettled(FONTS.map((font) => document.fonts.load(font)));
 box.begin();
 const started = isStart(); // loading the page once more would lose the script
-const cameEmpty = !started && !isLink() && !writer.cameBack;
 await openLink();
+const cameEmpty = !started && !isLink() && !writer.cameBack;
 await startDraft({ box, music, voice, captions, resume: cameEmpty });
 await source.begin();
 writer.resume();

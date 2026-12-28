@@ -193,6 +193,31 @@ test('opening a shared reel does not replace the active draft or clear other sto
   expect(await guest.evaluate(() => localStorage.getItem('unrelated'))).toBe('keep');
 });
 
+test('a shared link pasted before autosave leaves the pending draft intact', async ({ context }) => {
+  const page = await openEditor(context);
+  const hash = await toLink({ script: 'Other words.', look: 'stickman', swaps: [] });
+  await page.locator('#script').evaluate(
+    (field, { script, hash }) => {
+      field.value = script;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      location.hash = hash;
+    },
+    { script: SCRIPT, hash },
+  );
+  await expect(page.locator('#own')).toBeVisible();
+  await saved(page).toMatchObject({ script: SCRIPT });
+  await page.goto('/editor.html');
+  await page.waitForFunction(() => window.ready);
+  await expect(idea(page)).toHaveValue(SCRIPT);
+});
+
+test('a broken shared link does not disable draft saving', async ({ page }) => {
+  await page.goto(board('Stickman') + '#r=AAAA');
+  await page.waitForFunction(() => window.ready);
+  await idea(page).fill(SCRIPT);
+  await saved(page).toMatchObject({ script: SCRIPT });
+});
+
 test('a tab can still recover a legacy draft and immediate edits when IndexedDB is unavailable', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'indexedDB', { value: undefined }));
   await page.goto(board('Paper'));
